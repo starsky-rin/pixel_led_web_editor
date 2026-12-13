@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>点阵编辑器 · 铁路方向幕</title>
+  <link rel="stylesheet" href="./src/editor.css">
+  <script src="./src/editor.js" defer></script>
+</head>
+<body>
+  <!-- 图标集中定义，按钮的可访问名称由各自的文字或 aria-label 提供。 -->
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="m4 4 16 16M9 6.4A11 11 0 0 1 12 6c6.5 0 10 6 10 6a15 15 0 0 1-3.3 3.6M6 7.8A16 16 0 0 0 2 12s3.5 6 10 6a11 11 0 0 0 4-.7"/></symbol>
+    <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M9 19h6"/></symbol>
+    <symbol id="i-square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="m9 5-5 5 5 5M4 10h10a5 5 0 0 1 5 5v3"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0-5 5v3"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14m3-9h6m-6 4h4"/></symbol>
+    <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true"></span>
+      <span>点阵编辑器</span>
+    </div>
+    <span class="version">v0.1</span>
+    <button class="button primary" id="open-preview" type="button">
+      <svg class="icon"><use href="#i-expand"/></svg> 屏幕预览
+    </button>
+  </header>
+
+  <header class="project-header">
+    <div>
+      <div class="project-title"><h1 id="project-title">铁路方向幕</h1><span id="project-size" class="size-badge">64 × 20</span></div>
+      <p>静态节目</p>
+    </div>
+    <div class="project-tools">
+      <div class="history-tools" role="group" aria-label="编辑历史">
+        <button class="icon-button" id="undo" type="button" title="撤销" aria-label="撤销" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
+        <button class="icon-button" id="redo" type="button" title="重做" aria-label="重做" disabled><svg class="icon"><use href="#i-redo"/></svg></button>
+      </div>
+      <button class="button" id="canvas-settings" type="button"><svg class="icon"><use href="#i-display"/></svg> 画布设置</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar layer-panel" aria-label="图层与模板">
+      <div class="panel-heading">
+        <h2>图层</h2>
+        <details class="menu" id="add-layer-menu">
+          <summary class="icon-button" title="添加图层" aria-label="添加图层"><svg class="icon"><use href="#i-plus"/></svg></summary>
+          <div class="menu-content">
+            <button type="button" data-add="text">添加文字</button>
+            <button type="button" data-add="block">添加色块</button>
+          </div>
+        </details>
+      </div>
+      <div class="layer-list" id="layers"></div>
+      <section class="templates" aria-labelledby="template-heading">
+        <div class="template-title"><h2 id="template-heading">模板</h2></div>
+        <button class="template-card" id="open-templates" type="button" title="选择模板">
+          <span class="template-thumbnail" aria-hidden="true"><i></i><b></b></span>
+          <span id="template-label">铁路方向幕</span>
+          <svg class="icon"><use href="#i-chevron"/></svg>
+        </button>
+      </section>
+    </aside>
+
+    <section class="studio" aria-label="编辑画布">
+      <div class="studio-toolbar">
+        <div class="canvas-label"><svg class="icon"><use href="#i-layout"/></svg><span>画布</span></div>
+        <div class="view-tools" role="group" aria-label="画布显示方式">
+          <div class="segmented">
+            <button type="button" data-view="led" aria-pressed="true">LED 点阵</button>
+            <button type="button" data-view="pixel" aria-pressed="false">像素</button>
+          </div>
+          <button class="icon-button grid-toggle" id="toggle-grid" type="button" aria-pressed="false" aria-label="像素网格" title="像素网格"><svg class="icon"><use href="#i-grid"/></svg></button>
+        </div>
+      </div>
+      <div id="canvas-area" class="canvas-area">
+        <div class="board-group" id="board-group">
+          <div class="ruler ruler-x" id="ruler-x" aria-hidden="true"></div>
+          <div class="ruler ruler-y" id="ruler-y" aria-hidden="true"></div>
+          <div class="board" id="board">
+            <canvas id="display" aria-label="铁路方向幕编辑预览"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="studio-footer">
+        <span class="canvas-size" id="canvas-size">64 × 20 px</span>
+        <div class="zoom-tools" role="group" aria-label="画布缩放">
+          <button class="icon-button" id="zoom-out" type="button" aria-label="缩小" title="缩小"><svg class="icon"><use href="#i-minus"/></svg></button>
+          <button class="zoom-value" id="zoom-reset" type="button" title="恢复适合画布">100%</button>
+          <button class="icon-button" id="zoom-in" type="button" aria-label="放大" title="放大"><svg class="icon"><use href="#i-plus"/></svg></button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="sidebar inspector" aria-label="图层属性">
+      <div class="panel-heading"><h2>图层属性</h2></div>
+      <form id="properties" autocomplete="off"></form>
+    </aside>
+  </main>
+
+  <dialog id="settings-dialog">
+    <form method="dialog" id="settings-form">
+      <div class="dialog-heading"><h2>画布设置</h2><button class="icon-button" type="submit" value="cancel" formnovalidate aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="dialog-body">
+        <label class="field">分辨率<select id="canvas-preset"></select></label>
+        <div class="split-fields">
+          <label class="field">宽度<input id="canvas-width" type="number" min="1" max="512" required></label>
+          <label class="field">高度<input id="canvas-height" type="number" min="1" max="256" required></label>
+        </div>
+      </div>
+      <div class="dialog-footer"><button class="button" type="submit" value="cancel" formnovalidate>取消</button><button class="button primary" type="submit" value="apply">应用</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="template-dialog">
+    <div class="dialog-heading"><h2>选择模板</h2><form method="dialog"><button class="icon-button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></form></div>
+    <div class="dialog-body template-options">
+      <button class="button" type="button" data-template="rail">铁路方向幕</button>
+      <button class="button" type="button" data-template="blank">空白画布</button>
+    </div>
+  </dialog>
+
+  <dialog id="preview-dialog" class="preview-dialog">
+    <div class="dialog-heading"><h2>屏幕预览</h2><form method="dialog"><button class="icon-button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></form></div>
+    <div class="dialog-body">
+      <div class="split-fields">
+        <label class="field">目标屏幕<select id="preview-preset"></select></label>
+        <label class="field">画面适配<select id="preview-fit"><option value="contain">等比缩放留黑边</option><option value="crop">居中裁切</option></select></label>
+      </div>
+      <div class="device-preview"><canvas id="preview-display" aria-label="目标屏幕显示效果"></canvas></div>
+    </div>
+  </dialog>
+</body>
+</html>
