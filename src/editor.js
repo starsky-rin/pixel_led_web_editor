@@ -208,7 +208,7 @@ function renderProperties() {
         `<option value="${key}" ${layer.font === key ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
       <div class="${isText ? "split-fields" : ""}">
         <label class="field">${isText ? "文字颜色" : "填充颜色"}<span class="color-readout"><input name="color" type="color" value="${layer.color}"><output>${layer.color.toUpperCase()}</output></span></label>
-        ${isText ? `<label class="field">字高<select name="size">${pixelFontSizes.map((size) =>
+        ${isText ? `<label class="field">字高<select name="size">${pixelFontSizes[layer.font].map((size) =>
           `<option value="${size}" ${layer.size === size ? "selected" : ""}>${size} px</option>`).join("")}</select></label>` : ""}
       </div>
     </section>
@@ -241,6 +241,12 @@ function changeProperty(input) {
     if (layer[input.name] === value) return;
     remember();
     layer[input.name] = value;
+    if (input.name === "font") {
+      const sizes = pixelFontSizes[layer.font];
+      if (!sizes.includes(layer.size)) layer.size = sizes[0];
+      renderProperties();
+      properties.elements.font.focus();
+    }
     renderNativeFrame();
     renderBoard();
     return;
