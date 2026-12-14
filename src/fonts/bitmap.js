@@ -1,7 +1,7 @@
 "use strict";
 
 const pixelFontFamilies = { fusion: "缝合像素字体", cg: "CG pixel 4x5 mono" };
-const pixelFontSizes = { fusion: [8, 10, 12], cg: [4, 8, 10, 12] };
+const pixelFontSizes = { fusion: [8, 10, 12], cg: [4, 5, 8, 10, 12] };
 const decodedPixelFonts = new Map();
 
 function pixelGlyphs(face) {
