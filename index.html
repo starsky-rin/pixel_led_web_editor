@@ -35,21 +35,22 @@
     </div>
     <span class="version">v0.1</span>
     <button class="button primary" id="open-preview" type="button">
-      <svg class="icon"><use href="#i-expand"/></svg> 屏幕预览
+      <svg class="icon"><use href="#i-expand"/></svg> 目标屏预览
     </button>
   </header>
 
   <header class="project-header">
-    <div>
-      <div class="project-title"><h1 id="project-title">铁路方向幕</h1><span id="project-size" class="size-badge">64 × 20</span></div>
-      <p>静态节目</p>
+    <div class="project-title">
+      <h1 id="project-title">铁路方向幕</h1>
+      <button id="canvas-settings" class="size-badge" type="button" aria-label="设置工程画布尺寸" aria-haspopup="dialog" title="设置工程画布尺寸">
+        <span id="project-size">64 × 20</span><svg class="icon"><use href="#i-chevron"/></svg>
+      </button>
     </div>
     <div class="project-tools">
       <div class="history-tools" role="group" aria-label="编辑历史">
         <button class="icon-button" id="undo" type="button" title="撤销" aria-label="撤销" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
         <button class="icon-button" id="redo" type="button" title="重做" aria-label="重做" disabled><svg class="icon"><use href="#i-redo"/></svg></button>
       </div>
-      <button class="button" id="canvas-settings" type="button"><svg class="icon"><use href="#i-display"/></svg> 画布设置</button>
     </div>
   </header>
 
@@ -114,7 +115,7 @@
 
   <dialog id="settings-dialog">
     <form method="dialog" id="settings-form">
-      <div class="dialog-heading"><h2>画布设置</h2><button class="icon-button" type="submit" value="cancel" formnovalidate aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="dialog-heading"><h2>工程画布尺寸</h2><button class="icon-button" type="submit" value="cancel" formnovalidate aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
       <div class="dialog-body">
         <label class="field">分辨率<select id="canvas-preset"></select></label>
         <div class="split-fields">
@@ -135,7 +136,7 @@
   </dialog>
 
   <dialog id="preview-dialog" class="preview-dialog">
-    <div class="dialog-heading"><h2>屏幕预览</h2><form method="dialog"><button class="icon-button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></form></div>
+    <div class="dialog-heading"><h2>目标屏预览</h2><form method="dialog"><button class="icon-button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></form></div>
     <div class="dialog-body">
       <div class="split-fields">
         <label class="field">目标屏幕<select id="preview-preset"></select></label>
