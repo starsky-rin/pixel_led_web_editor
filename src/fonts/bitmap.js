@@ -26,19 +26,48 @@ function pixelGlyphs(face) {
   return glyphs;
 }
 
+function compactCgGlyph(glyph, character) {
+  if (character === " ") return { ...glyph, advance: 3 };
+  if (glyph.h <= 4) return glyph;
+
+  // 保留原有像素列。合并差异最小的相邻行，优先合并内部行以保留上下轮廓。
+  const rows = Array.from(glyph.rows);
+  let mergeAt = 0;
+  let bestScore = Infinity;
+  for (let row = 0; row < rows.length - 1; row += 1) {
+    let difference = rows[row] ^ rows[row + 1];
+    let score = Math.abs(row - (rows.length - 2) / 2);
+    while (difference) {
+      score += rows.length;
+      difference &= difference - 1;
+    }
+    if (score < bestScore) {
+      bestScore = score;
+      mergeAt = row;
+    }
+  }
+  rows.splice(mergeAt, 2, rows[mergeAt] | rows[mergeAt + 1]);
+  return { ...glyph, h: rows.length, rows };
+}
+
 function drawPixelText(context, layer) {
   const isCg = layer.font === "cg";
+  const compact = isCg && layer.size === 4;
   const glyphs = pixelGlyphs(isCg ? "cg" : `fusion-${layer.size}`);
-  // CG 只有原生 5 px 档。将像素边界映射到整数坐标，保持无抗锯齿的点阵。
-  const scale = isCg ? layer.size / 5 : 1;
-  const run = Array.from(layer.text.normalize("NFC"), (character) =>
-    glyphs.get(character.codePointAt(0)) ?? glyphs.get(63));
-  const width = run.reduce((total, glyph) => total + glyph.advance, 0);
+  // CG 的放大档映射到整数像素；4 px 档已单独压到四行。
+  const scale = isCg && !compact ? layer.size / 5 : 1;
+  const run = Array.from(layer.text.normalize("NFC"), (character) => {
+    const glyph = glyphs.get(character.codePointAt(0)) ?? glyphs.get(63);
+    return compact ? compactCgGlyph(glyph, character) : glyph;
+  });
   const visible = run.filter((glyph) => glyph.w && glyph.h);
   if (!visible.length) return;
+  const width = run.reduce((total, glyph) => total + glyph.advance, 0);
+  const last = run.at(-1);
+  const lineWidth = compact && last.w ? width - last.advance + last.x + last.w : width;
   const top = Math.max(...visible.map((glyph) => glyph.y + glyph.h));
   const bottom = Math.min(...visible.map((glyph) => glyph.y));
-  const left = layer.x + Math.floor((layer.w - Math.round(width * scale)) / 2);
+  const left = layer.x + Math.floor((layer.w - Math.round(lineWidth * scale)) / 2);
   const baseline = layer.y + Math.floor((layer.h - Math.round((top - bottom) * scale)) / 2) + Math.round(top * scale);
 
   context.save();
