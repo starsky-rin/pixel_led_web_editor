@@ -183,6 +183,7 @@ h3 { font-size: 12px; font-weight: 700; }
 }
 .field input[type="number"] { font-variant-numeric: tabular-nums; }
 .split-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.font-field { margin-bottom: 10px; }
 .color-readout { display: flex; min-height: 34px; align-items: center; gap: 8px; background: #fafaf8; border: 1px solid #e2e3de; border-radius: 6px; padding: 4px 8px; }
 .color-readout input { width: 21px; height: 21px; background: none; border: 0; padding: 0; cursor: pointer; }
 .color-readout output { font: 11px ui-monospace, monospace; }

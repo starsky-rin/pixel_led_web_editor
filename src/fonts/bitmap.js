@@ -1,0 +1,66 @@
+"use strict";
+
+const pixelFontFamilies = { fusion: "缝合像素字体", cg: "CG pixel 4x5 mono" };
+const pixelFontSizes = [8, 10, 12];
+const decodedPixelFonts = new Map();
+
+function pixelGlyphs(face) {
+  if (decodedPixelFonts.has(face)) return decodedPixelFonts.get(face);
+
+  // 格式依次为 Unicode 码位、步进、宽高、BBX 偏移和原始 BDF 行位图。
+  const bytes = Uint8Array.from(atob(pixelFontData[face]), (byte) => byte.charCodeAt(0));
+  const data = new DataView(bytes.buffer);
+  const glyphs = new Map();
+  for (let start = 0; start < bytes.length;) {
+    const advance = data.getUint8(start + 4);
+    const w = data.getUint8(start + 5);
+    const h = data.getUint8(start + 6);
+    const x = data.getInt8(start + 7);
+    const y = data.getInt8(start + 8);
+    const stride = Math.ceil(w / 8);
+    const end = start + 9 + stride * h;
+    glyphs.set(data.getUint32(start), { advance, w, h, x, y, stride, rows: bytes.subarray(start + 9, end) });
+    start = end;
+  }
+  decodedPixelFonts.set(face, glyphs);
+  return glyphs;
+}
+
+function drawPixelText(context, layer) {
+  const isCg = layer.font === "cg";
+  const glyphs = pixelGlyphs(isCg ? "cg" : `fusion-${layer.size}`);
+  // CG 只有原生 5 px 档。将像素边界映射到整数坐标，保持无抗锯齿的点阵。
+  const scale = isCg ? layer.size / 5 : 1;
+  const run = Array.from(layer.text.normalize("NFC"), (character) =>
+    glyphs.get(character.codePointAt(0)) ?? glyphs.get(63));
+  const width = run.reduce((total, glyph) => total + glyph.advance, 0);
+  const visible = run.filter((glyph) => glyph.w && glyph.h);
+  if (!visible.length) return;
+  const top = Math.max(...visible.map((glyph) => glyph.y + glyph.h));
+  const bottom = Math.min(...visible.map((glyph) => glyph.y));
+  const left = layer.x + Math.floor((layer.w - Math.round(width * scale)) / 2);
+  const baseline = layer.y + Math.floor((layer.h - Math.round((top - bottom) * scale)) / 2) + Math.round(top * scale);
+
+  context.save();
+  context.beginPath();
+  context.rect(layer.x, layer.y, layer.w, layer.h);
+  context.clip();
+  context.fillStyle = layer.color;
+  let pen = 0;
+  for (const glyph of run) {
+    for (let y = 0; y < glyph.h; y += 1) {
+      const baselineOffset = y - glyph.y - glyph.h;
+      const row = baseline + Math.round(baselineOffset * scale);
+      const height = baseline + Math.round((baselineOffset + 1) * scale) - row;
+      for (let x = 0; x < glyph.w; x += 1) {
+        if (!(glyph.rows[y * glyph.stride + Math.floor(x / 8)] & (0x80 >> (x % 8)))) continue;
+        const penOffset = pen + glyph.x + x;
+        const column = left + Math.round(penOffset * scale);
+        const pixelWidth = left + Math.round((penOffset + 1) * scale) - column;
+        context.fillRect(column, row, pixelWidth, height);
+      }
+    }
+    pen += glyph.advance;
+  }
+  context.restore();
+}

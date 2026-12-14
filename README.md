@@ -6,7 +6,14 @@
 
 ## 运行界面原型
 
-用现代浏览器打开 `index.html` 即可查看 v0.1 的界面原型。打开后默认使用 64×20 铁路方向幕模板，可在画布上拖动图层，或在右侧直接修改属性。点击标题旁的尺寸可以修改工程画布，「目标屏预览」可临时切换目标分辨率和适配方式。原型的小字号英文示例使用内置像素字形，其他文字暂由系统字体生成点阵，用于核对排版和操作流程。
+用现代浏览器打开 `index.html` 即可查看 v0.1 的界面原型。打开后默认使用 64×20 铁路方向幕模板，可在画布上拖动图层，或在右侧直接修改属性。点击标题旁的尺寸可以修改工程画布，「目标屏预览」可临时切换目标分辨率和适配方式。
+
+## 点阵字体
+
+选中文字图层后，在「外观」选择字体和 8、10、12 px 字高。缺字显示为问号。字体的原始 BDF 位图与度量打包在 `src/fonts/data.js`，可离线使用。
+
+- **缝合像素字体**使用 TakWolf 发布的 2026.11.10 版简体中文等宽 BDF，每个字高对应原生字库。字体采用 SIL OFL 1.1，各字库原始许可和上游字源说明随项目保存。 [官方发布](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10)
+- **CG pixel 4x5 mono** 使用 Pixlet 收录的 BDF 版本，原作者为 vyznev（Ilmari Karonen），原字体采用 CC0 1.0。主要用于英文字母、数字和标点，8、10、12 px 均由 5 px 原生位图按最近邻放大。 [原字体与许可](https://fontstruct.com/fontstructions/download/1404190) · [Pixlet BDF](https://github.com/tidbyt/pixlet/blob/main/fonts/CG-pixel-4x5-mono.bdf)
 
 ## 版本号
 

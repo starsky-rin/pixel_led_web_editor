@@ -8,17 +8,6 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => (
 const resolutions = [[64, 20], [96, 16], [96, 20], [96, 32], [128, 32], [128, 64]];
 const sizeLabel = (width, height) => `${width} × ${height}`;
 
-// 五行字形用于模板的英文副标题，避免小字号系统字体丢失笔画。
-const smallGlyphs = new Map(Object.entries({
-  S: ["011", "100", "010", "001", "110"],
-  h: ["100", "100", "110", "101", "101"],
-  i: ["010", "000", "010", "010", "010"],
-  n: ["000", "000", "110", "101", "101"],
-  j: ["001", "000", "001", "101", "010"],
-  u: ["000", "000", "101", "101", "011"],
-  k: ["100", "101", "110", "101", "101"],
-}));
-
 const display = byId("display");
 const preview = byId("preview-display");
 const board = byId("board");
@@ -28,7 +17,6 @@ const layers = byId("layers");
 const previewDialog = byId("preview-dialog");
 const nativeFrame = document.createElement("canvas");
 const targetFrame = document.createElement("canvas");
-const glyphMask = document.createElement("canvas");
 const history = [];
 const redoHistory = [];
 let nextLayerId = 5;
@@ -46,9 +34,9 @@ function template(kind, width = 64, height = 20) {
   return {
     title: "铁路方向幕", width: 64, height: 20, selected: 1,
     layers: [
-      { id: 1, name: "目的地", type: "text", text: "新宿", x: 21, y: 1, w: 42, h: 12, size: 12, color: "#ffb73e", visible: true },
-      { id: 2, name: "英文副标题", type: "text", text: "Shinjuku", x: 21, y: 13, w: 42, h: 6, size: 6, color: "#ffb73e", visible: true },
-      { id: 3, name: "种别文字", type: "text", text: "快速", x: 1, y: 2, w: 18, h: 16, size: 8, color: "#fff1d6", visible: true },
+      { id: 1, name: "目的地", type: "text", text: "新宿", x: 21, y: 0, w: 42, h: 12, font: "fusion", size: 12, color: "#ffb73e", visible: true },
+      { id: 2, name: "英文副标题", type: "text", text: "Shinjuku", x: 21, y: 12, w: 42, h: 8, font: "fusion", size: 8, color: "#ffb73e", visible: true },
+      { id: 3, name: "种别文字", type: "text", text: "快速", x: 1, y: 2, w: 18, h: 16, font: "fusion", size: 8, color: "#fff1d6", visible: true },
       { id: 4, name: "种别底色", type: "block", x: 1, y: 1, w: 18, h: 18, color: "#c83224", visible: true },
     ],
   };
@@ -82,49 +70,6 @@ function setFrameSize(canvas, width, height) {
   return canvas.getContext("2d");
 }
 
-function drawSmallText(mask, layer) {
-  const glyphs = Array.from(layer.text, (character) => smallGlyphs.get(character));
-  if (layer.size < 5 || layer.size > 7 || !glyphs.length || glyphs.some((glyph) => !glyph)) return false;
-  const left = layer.x + Math.floor((layer.w - (glyphs.length * 4 - 1)) / 2);
-  const top = layer.y + Math.floor((layer.h - 5) / 2);
-  glyphs.forEach((glyph, index) => glyph.forEach((row, y) => {
-    Array.from(row).forEach((pixel, x) => {
-      if (pixel === "1") mask.fillRect(left + index * 4 + x, top + y, 1, 1);
-    });
-  }));
-  return true;
-}
-
-function drawSystemText(mask, layer) {
-  mask.font = `${layer.size < 10 ? "bold " : ""}${layer.size}px "Microsoft YaHei UI", "PingFang SC", sans-serif`;
-  mask.textAlign = "center";
-  mask.textBaseline = "alphabetic";
-  const metrics = mask.measureText(layer.text);
-  const centerOffset = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
-  mask.fillText(layer.text, layer.x + layer.w / 2, Math.round(layer.y + layer.h / 2 + centerOffset));
-}
-
-// 将字形遮罩转换为开关像素，供像素视图和 LED 点阵共用。
-function drawText(context, layer, width, height) {
-  const mask = setFrameSize(glyphMask, width, height);
-  mask.clearRect(0, 0, width, height);
-  mask.fillStyle = "#fff";
-  mask.save();
-  mask.beginPath();
-  mask.rect(layer.x, layer.y, layer.w, layer.h);
-  mask.clip();
-  if (!drawSmallText(mask, layer)) drawSystemText(mask, layer);
-  mask.restore();
-
-  const pixels = mask.getImageData(0, 0, width, height).data;
-  context.fillStyle = layer.color;
-  for (let offset = 3; offset < pixels.length; offset += 4) {
-    if (pixels[offset] < 108) continue;
-    const index = (offset - 3) / 4;
-    context.fillRect(index % width, Math.floor(index / width), 1, 1);
-  }
-}
-
 function renderNativeFrame() {
   const { width, height } = project;
   const context = setFrameSize(nativeFrame, width, height);
@@ -134,7 +79,7 @@ function renderNativeFrame() {
   for (const layer of project.layers.toReversed()) {
     if (!layer.visible) continue;
     if (layer.type === "text") {
-      drawText(context, layer, width, height);
+      drawPixelText(context, layer);
     } else {
       context.fillStyle = layer.color;
       context.fillRect(layer.x, layer.y, layer.w, layer.h);
@@ -259,9 +204,12 @@ function renderProperties() {
       </div>
     </section>
     <section class="inspector-section"><h3>外观</h3>
+      ${isText ? `<label class="field font-field">字体<select name="font">${Object.entries(pixelFontFamilies).map(([key, label]) =>
+        `<option value="${key}" ${layer.font === key ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
       <div class="${isText ? "split-fields" : ""}">
         <label class="field">${isText ? "文字颜色" : "填充颜色"}<span class="color-readout"><input name="color" type="color" value="${layer.color}"><output>${layer.color.toUpperCase()}</output></span></label>
-        ${isText ? numberField("字高", "size", layer.size, 1, 128) : ""}
+        ${isText ? `<label class="field">字高<select name="size">${pixelFontSizes.map((size) =>
+          `<option value="${size}" ${layer.size === size ? "selected" : ""}>${size} px</option>`).join("")}</select></label>` : ""}
       </div>
     </section>
     <div class="layer-actions">
@@ -287,7 +235,17 @@ function render() {
 
 function changeProperty(input) {
   const layer = selectedLayer();
-  if (!layer || !(input instanceof HTMLInputElement)) return;
+  if (!layer) return;
+  if (input instanceof HTMLSelectElement) {
+    const value = input.name === "size" ? Number(input.value) : input.value;
+    if (layer[input.name] === value) return;
+    remember();
+    layer[input.name] = value;
+    renderNativeFrame();
+    renderBoard();
+    return;
+  }
+  if (!(input instanceof HTMLInputElement)) return;
   let value = input.value;
   if (input.type === "number") {
     const next = input.valueAsNumber;
@@ -328,7 +286,7 @@ layers.addEventListener("click", (event) => {
 
 properties.addEventListener("submit", (event) => event.preventDefault());
 properties.addEventListener("input", (event) => {
-  if (event.target.type !== "number") changeProperty(event.target);
+  if (event.target instanceof HTMLInputElement && event.target.type !== "number") changeProperty(event.target);
 });
 properties.addEventListener("change", (event) => {
   changeProperty(event.target);
@@ -361,7 +319,7 @@ byId("add-layer-menu").addEventListener("click", (event) => {
     w: Math.min(20, project.width), h: Math.min(12, project.height),
     color: "#ffb73e", visible: true,
   };
-  if (isText) Object.assign(layer, { text: "文字", size: Math.min(10, layer.h) });
+  if (isText) Object.assign(layer, { text: "文字", font: "fusion", size: 8 });
   project.layers.unshift(layer);
   project.selected = id;
   byId("add-layer-menu").open = false;
