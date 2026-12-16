@@ -530,6 +530,25 @@ function renderPreview() {
   drawView(preview, targetFrame, cssWidth, cssHeight, view);
 }
 
+byId("export-png").addEventListener("click", () => {
+  const { title, width, height } = project;
+  const filename = `${title}-${width}x${height}.png`;
+  // 工程像素帧包含已合成的可见图层。编辑辅助线和目标屏适配绘制在其他画布上。
+  nativeFrame.toBlob((blob) => {
+    if (!blob) {
+      window.alert("无法生成 PNG，请重试。");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    // 给浏览器留出读取 Blob 的时间，再释放临时地址。
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, "image/png");
+});
+
 byId("open-preview").addEventListener("click", () => {
   previewDialog.showModal();
   renderPreview();
