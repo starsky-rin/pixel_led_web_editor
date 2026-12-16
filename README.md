@@ -24,7 +24,7 @@
 - **Terrarum Sans Bitmap** v1.16.2, 20 px, SIL OFL 1.1. [Upstream release](https://github.com/curioustorvald/Terrarum-sans-bitmap/releases/tag/v1.16.2)
 
 - **缝合粗像素** 8 / 10 / 12 px, SIL OFL 1.1. [BDF](https://fontpixel.com/zh/fonts/fusion-bold-pixel/)
-- **小莉電芯黑 10×12** 26.120, 12 px, SIL OFL 1.1. [字体源](https://github.com/LioraChen09/LioraChip10x12)
+- **小莉電芯黑 10×12** 26.120，原生 12 px，可放大到 16、18 px，SIL OFL 1.1。 [字体源](https://github.com/LioraChen09/LioraChip10x12)
 - **DenkiChip** 1.100, 12 px, SIL OFL 1.1. [字体源](https://github.com/hicchicc/x8y12pxDenkiChip/releases/tag/v1.100)
 
 ## 版本号

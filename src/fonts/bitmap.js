@@ -6,7 +6,7 @@ const pixelFontFamilies = {
   unifont: "GNU Unifont", zheng: "正格点黑 16", wqy: "文泉驿点阵宋体",
 };
 const pixelFontSizes = {
-  "fusion-bold": [8, 10, 12], liora: [12], denki: [12],
+  "fusion-bold": [8, 10, 12], liora: [12, 16, 18], denki: [12],
   terrarum: [20], fusion: [8, 10, 12], cg: [4, 5, 8, 10, 12],
   unifont: [16], zheng: [16], wqy: [12, 13, 14, 15, 16],
 };
@@ -61,9 +61,10 @@ function compactCgGlyph(glyph, character) {
 function drawPixelText(context, layer) {
   const isCg = layer.font === "cg";
   const compact = isCg && layer.size === 4;
-  const glyphs = pixelGlyphs(isCg ? "cg" : `${layer.font}-${layer.size}`);
-  // CG 的放大档映射到整数像素；4 px 档已单独压到四行。
-  const scale = isCg && !compact ? layer.size / 5 : 1;
+  const nativeSize = { cg: 5, liora: 12 }[layer.font] ?? layer.size;
+  const glyphs = pixelGlyphs(isCg ? "cg" : `${layer.font}-${nativeSize}`);
+  // 放大档映射到整数像素；CG 的 4 px 档已单独压到四行。
+  const scale = compact ? 1 : layer.size / nativeSize;
   const run = Array.from(layer.text.normalize("NFC"), (character) => {
     const glyph = glyphs.get(character.codePointAt(0)) ?? glyphs.get(63);
     return compact ? compactCgGlyph(glyph, character) : glyph;
