@@ -516,8 +516,11 @@ display.addEventListener("pointerdown", (event) => {
     paintTo(point);
     return;
   }
-  const layer = project.layers.find(({ visible, x, y, w, h }) =>
-    visible && point.x >= x && point.y >= y && point.x < x + w && point.y < y + h);
+  const layer = project.layers.find(({ visible, x, y, w, h, type, pixels }) => {
+    if (!visible || point.x < x || point.y < y || point.x >= x + w || point.y >= y + h) return false;
+    // 像素图层只有落笔的位置可命中，透明处继续检查下方图层。
+    return type !== "pixels" || Object.hasOwn(pixels, `${Math.floor(point.x) - x},${Math.floor(point.y) - y}`);
+  });
   project.selected = layer?.id ?? null;
   if (layer) {
     display.setPointerCapture(event.pointerId);
@@ -705,6 +708,7 @@ const templateRefreshStatus = byId("template-refresh-status");
 
 async function refreshProjectTemplateDirectory(reportResult) {
   if (!/^https?:$/.test(location.protocol)) return false;
+  const initialProject = JSON.stringify(project);
   refreshTemplatesButton.disabled = true;
   try {
     const response = await fetch("./templates/index.json", { cache: "no-store" });
@@ -713,7 +717,19 @@ async function refreshProjectTemplateDirectory(reportResult) {
     if (!response.ok) throw new Error(result.error ?? "无法读取项目模板目录。");
     availableTemplates = result.templates;
     renderTemplateOptions();
-    if (reportResult) templateRefreshStatus.textContent = `已刷新 ${availableTemplates.length} 个模板。`;
+    if (reportResult) {
+      templateRefreshStatus.textContent = `已刷新 ${availableTemplates.length} 个模板。`;
+    } else if (!history.length && !redoHistory.length && !drag && !stroke &&
+        !document.activeElement.matches("input, select, textarea") &&
+        JSON.stringify(project) === initialProject) {
+      // 首次加载采用目录里的默认模板。请求期间的编辑和手动刷新保留当前工程。
+      const rail = availableTemplates.find(({ id }) => id === "rail");
+      if (rail) {
+        project = structuredClone(rail.project);
+        render();
+        renderPreview();
+      }
+    }
   } catch (error) {
     templateRefreshStatus.textContent = error.message;
   } finally {
@@ -791,14 +807,16 @@ templateFolderInput.addEventListener("change", () => {
   templateFolderInput.value = "";
   if (files.length) void refreshTemplateIndex(files);
 });
-void refreshProjectTemplateDirectory(false);
 
 function renderPreview() {
   if (!previewDialog.open) return;
   const preset = previewPreset.value;
   let { width, height } = project;
+  const invalidSize = preset === "custom" && (!previewWidth.validity.valid || !previewHeight.validity.valid);
+  preview.hidden = invalidSize;
+  byId("preview-size-error").hidden = !invalidSize;
+  if (invalidSize) return;
   if (preset === "custom") {
-    if (!previewWidth.validity.valid || !previewHeight.validity.valid) return;
     width = previewWidth.valueAsNumber;
     height = previewHeight.valueAsNumber;
   } else if (preset) {
@@ -905,3 +923,4 @@ byId("preview-fit").addEventListener("change", renderPreview);
 new ResizeObserver(renderBoard).observe(area);
 window.addEventListener("resize", renderPreview);
 render();
+void refreshProjectTemplateDirectory(false);
