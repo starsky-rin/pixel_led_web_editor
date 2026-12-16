@@ -21,6 +21,8 @@
 
 以上三款字体的 FontPixel 原始 BDF 压缩包与许可全文随附在各自目录中。切换字体时优先保留当前字高，遇到不支持的尺寸则选用该字体的最小档。文字超出图层时会被裁切，可在位置与尺寸中调整图层大小。
 
+- **Terrarum Sans Bitmap** v1.16.2, 20 px, SIL OFL 1.1. [Upstream release](https://github.com/curioustorvald/Terrarum-sans-bitmap/releases/tag/v1.16.2)
+
 ## 版本号
 
 统一使用 `v<正式大版本>.<小版本更新>`。`v0.x` 为开发阶段，从 `v0.1` 开始。开发阶段和同一正式大版本内的小版本按整数递增，例如 `v0.9` 之后是 `v0.10`。进入新的正式大版本时，小版本从 0 开始，例如 `v1.0`。下表为计划，按各版本验收结果推进。
