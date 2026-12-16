@@ -1,10 +1,12 @@
 "use strict";
 
 const pixelFontFamilies = {
+  "fusion-bold": "缝合粗像素", liora: "小莉電芯黑 10×12", denki: "DenkiChip",
   terrarum: "Terrarum Sans Bitmap", fusion: "缝合像素字体", cg: "CG pixel 4x5 mono",
   unifont: "GNU Unifont", zheng: "正格点黑 16", wqy: "文泉驿点阵宋体",
 };
 const pixelFontSizes = {
+  "fusion-bold": [8, 10, 12], liora: [12], denki: [12],
   terrarum: [20], fusion: [8, 10, 12], cg: [4, 5, 8, 10, 12],
   unifont: [16], zheng: [16], wqy: [12, 13, 14, 15, 16],
 };
