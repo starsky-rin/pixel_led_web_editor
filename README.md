@@ -10,10 +10,16 @@
 
 ## 点阵字体
 
-选中文字图层后，在「外观」选择字体和字高。两款字体均支持 8、10、12 px，CG pixel 4x5 mono 还提供 4 px 和原生 5 px。以 4 或 5 px 切回缝合像素字体时，字高改为 8 px。缺字显示为问号。字体的原始 BDF 位图与度量打包在 `src/fonts/data.js`，可离线使用。
+选中文字图层后，在「外观」选择字体和字高。缝合像素字体与 CG 均支持 8、10、12 px，CG pixel 4x5 mono 还提供 4 px 和原生 5 px。以 4 或 5 px 切回缝合像素字体时，字高改为 8 px。缺字显示为问号。各字库的位图与度量存放在 `src/fonts/`，可离线使用。
 
 - **缝合像素字体**使用 TakWolf 发布的 2026.11.10 版简体中文等宽 BDF，每个字高对应原生字库。字体采用 SIL OFL 1.1，各字库原始许可和上游字源说明随项目保存。 [官方发布](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10)
 - **CG pixel 4x5 mono** 使用 Pixlet 收录的 BDF 版本，原作者为 vyznev（Ilmari Karonen），原字体采用 CC0 1.0。主要用于英文字母、数字和标点。4×5 表示字形宽 4、高 5，5 px 档直接绘制原生位图。4 px 档保留字形宽度并合并最接近的两行，较大档位从原生位图放大。 [原字体与许可](https://fontstruct.com/fontstructions/download/1404190) · [Pixlet BDF](https://github.com/tidbyt/pixlet/blob/main/fonts/CG-pixel-4x5-mono.bdf)
+
+- [GNU Unifont](https://fontpixel.com/zh/fonts/gnu-unifont/) 使用 16.0.04 标准版，16 px，选用 SIL OFL 1.1。
+- [正格点黑 16](https://fontpixel.com/zh/fonts/zheng-ge-dian-hei-16/) 使用 16 px，作者 yzdnn，SIL OFL 1.1。
+- [文泉驿点阵宋体](https://fontpixel.com/zh/fonts/wqy-bitmap-song/) 使用 12、13、14、15、16 px，GPL 2 附字体例外。
+
+以上三款字体的 FontPixel 原始 BDF 压缩包与许可全文随附在各自目录中。切换字体时优先保留当前字高，遇到不支持的尺寸则选用该字体的最小档。文字超出图层时会被裁切，可在位置与尺寸中调整图层大小。
 
 ## 版本号
 

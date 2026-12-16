@@ -1,7 +1,13 @@
 "use strict";
 
-const pixelFontFamilies = { fusion: "缝合像素字体", cg: "CG pixel 4x5 mono" };
-const pixelFontSizes = { fusion: [8, 10, 12], cg: [4, 5, 8, 10, 12] };
+const pixelFontFamilies = {
+  fusion: "缝合像素字体", cg: "CG pixel 4x5 mono",
+  unifont: "GNU Unifont", zheng: "正格点黑 16", wqy: "文泉驿点阵宋体",
+};
+const pixelFontSizes = {
+  fusion: [8, 10, 12], cg: [4, 5, 8, 10, 12],
+  unifont: [16], zheng: [16], wqy: [12, 13, 14, 15, 16],
+};
 const decodedPixelFonts = new Map();
 
 function pixelGlyphs(face) {
@@ -53,7 +59,7 @@ function compactCgGlyph(glyph, character) {
 function drawPixelText(context, layer) {
   const isCg = layer.font === "cg";
   const compact = isCg && layer.size === 4;
-  const glyphs = pixelGlyphs(isCg ? "cg" : `fusion-${layer.size}`);
+  const glyphs = pixelGlyphs(isCg ? "cg" : `${layer.font}-${layer.size}`);
   // CG 的放大档映射到整数像素；4 px 档已单独压到四行。
   const scale = isCg && !compact ? layer.size / 5 : 1;
   const run = Array.from(layer.text.normalize("NFC"), (character) => {
