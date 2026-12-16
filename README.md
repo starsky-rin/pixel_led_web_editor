@@ -143,4 +143,21 @@ Windows 安装 Node.js 后，双击项目根目录的 `start-server.bat`，再�
 - 使用 Git 管理源代码、项目文档和可分发素材。各个可独立验证的改动分开提交，提交说明写明变更内容。
 - 使用 `main` 作为默认分支。每个版本通过验收后，在对应提交打上版本号标签，例如 `v0.1`，并记录用户可见的变化。
 - 依赖目录、构建产物、本地环境变量和日志通过 `.gitignore` 排除。密钥和访问令牌保存在本地或 GitHub Secrets。
-- 确定 GitHub 仓库地址和可见性后，将其配置为 `origin`。首次同步推送 `main` 并建立跟踪关系。发布版本时一并推送对应标签。
+
+### 在另一台电脑开始使用
+
+克隆仓库后进入项目目录。双击 `index.html` 可直接打开离线版。安装 Node.js 后，可用启动脚本读取完整模板目录。
+
+```powershell
+git clone https://github.com/starsky-rin/pixel_led_web_editor.git
+cd pixel_led_web_editor
+.\start-server.bat
+```
+
+服务启动后打开 [本地编辑器](http://127.0.0.1:8000/)。在项目根目录运行 `node --test` 可检查工程文件的读写和兼容性。
+
+### 同步后续修改
+
+仓库的远程地址为 [starsky-rin/pixel_led_web_editor](https://github.com/starsky-rin/pixel_led_web_editor)。在另一台电脑开始修改前先运行 `git pull --ff-only`。提交后运行 `git push`。有新版本标签时，可用 `git push origin --tags` 同步本地标签。
+
+需要回看某个发布版本时，可按标签查看对应提交。例如，`git show v0.4.1` 会显示 v0.4.1 的版本提交。CRH2A 动态水牌模板已加入 `main`，可在「选择模板」中打开。
