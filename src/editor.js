@@ -681,6 +681,25 @@ const refreshTemplatesButton = byId("refresh-templates");
 const templateFolderInput = byId("template-folder");
 const templateRefreshStatus = byId("template-refresh-status");
 
+async function refreshProjectTemplateDirectory(reportResult) {
+  if (!/^https?:$/.test(location.protocol)) return false;
+  refreshTemplatesButton.disabled = true;
+  try {
+    const response = await fetch("./templates/index.json", { cache: "no-store" });
+    if (response.status === 404 || !response.headers.get("content-type")?.includes("application/json")) return false;
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? "无法读取项目模板目录。");
+    availableTemplates = result.templates;
+    renderTemplateOptions();
+    if (reportResult) templateRefreshStatus.textContent = `已刷新 ${availableTemplates.length} 个模板。`;
+  } catch (error) {
+    templateRefreshStatus.textContent = error.message;
+  } finally {
+    refreshTemplatesButton.disabled = false;
+  }
+  return true;
+}
+
 async function refreshTemplateIndex(files, directory) {
   refreshTemplatesButton.disabled = true;
   try {
@@ -721,6 +740,7 @@ async function refreshTemplateIndex(files, directory) {
 
 refreshTemplatesButton.addEventListener("click", async () => {
   templateRefreshStatus.textContent = "";
+  if (/^https?:$/.test(location.protocol) && await refreshProjectTemplateDirectory(true)) return;
   if (typeof window.showDirectoryPicker !== "function") {
     templateFolderInput.click();
     return;
@@ -749,6 +769,7 @@ templateFolderInput.addEventListener("change", () => {
   templateFolderInput.value = "";
   if (files.length) void refreshTemplateIndex(files);
 });
+void refreshProjectTemplateDirectory(false);
 
 function renderPreview() {
   if (!previewDialog.open) return;

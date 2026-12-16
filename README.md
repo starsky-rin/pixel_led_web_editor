@@ -24,7 +24,9 @@
 
 内置模板源文件位于 `templates/`。要新增模板，可以在编辑器中保存一份 JSON 工程，复制到该目录，并用独立的文件名保存。文件名用于标识模板，`project.title` 会显示在模板列表中。模板默认使用自身的画布尺寸。若要沿用当前工程尺寸，可在模板 JSON 顶层设置 `"keepCanvasSize": true`。
 
-在「选择模板」中点击「刷新索引」，选择项目的 `templates/` 目录。允许目录写入时，编辑器会更新 `templates/catalog.js`。若浏览器只提供目录上传，刷新结果仅在当前页面有效。也可以执行 `node scripts/build-templates.js` 生成索引。提交模板时一并提交更新后的索引，方便直接打开 `index.html` 离线使用。
+在项目中执行 `node scripts/serve.js`，打开 `http://127.0.0.1:8000/`。页面启动时会读取项目的 `./templates`，添加 JSON 后在「选择模板」中点击「刷新索引」即可看到新增模板。
+
+直接打开 `index.html` 时，点击「刷新索引」需要选择 `templates/` 目录。允许目录写入时，编辑器会更新 `templates/catalog.js`。若浏览器只提供目录上传，刷新结果仅在当前页面有效。也可以执行 `node scripts/build-templates.js` 生成离线索引。
 
 ## 点阵字体
 
