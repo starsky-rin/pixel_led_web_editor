@@ -21,6 +21,7 @@
   <script src="./src/fonts/denki/12.js" defer></script>
   <script src="./src/fonts/bitmap.js" defer></script>
   <script src="./src/project-file.js" defer></script>
+  <script src="./templates/catalog.js" defer></script>
   <script src="./src/editor.js" defer></script>
 </head>
 <body>
@@ -155,10 +156,7 @@
 
   <dialog id="template-dialog">
     <div class="dialog-heading"><h2>选择模板</h2><form method="dialog"><button class="icon-button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></form></div>
-    <div class="dialog-body template-options">
-      <button class="button" type="button" data-template="rail">铁路方向幕</button>
-      <button class="button" type="button" data-template="blank">空白画布</button>
-    </div>
+    <div class="dialog-body template-options" id="template-options"></div>
   </dialog>
 
   <dialog id="preview-dialog" class="preview-dialog">

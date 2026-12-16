@@ -31,23 +31,7 @@ let layerDrag = null;
 let brushEnabled = false;
 let stroke = null;
 
-function template(kind, width = 64, height = 20) {
-  if (kind === "blank") {
-    return { title: "空白画布", width, height, selected: null, layers: [] };
-  }
-
-  return {
-    title: "铁路方向幕", width: 64, height: 20, selected: 1,
-    layers: [
-      { id: 1, name: "目的地", type: "text", text: "新宿", x: 21, y: 0, w: 42, h: 12, font: "fusion", size: 12, color: "#ffb73e", visible: true },
-      { id: 2, name: "英文副标题", type: "text", text: "Shinjuku", x: 21, y: 12, w: 42, h: 8, font: "fusion", size: 8, color: "#ffb73e", visible: true },
-      { id: 3, name: "种别文字", type: "text", text: "快速", x: 1, y: 2, w: 18, h: 16, font: "fusion", size: 8, color: "#fff1d6", visible: true },
-      { id: 4, name: "种别底色", type: "block", x: 1, y: 1, w: 18, h: 18, color: "#c83224", visible: true },
-    ],
-  };
-}
-
-let project = template("rail");
+let project = structuredClone(projectTemplates.find(({ id }) => id === "rail").project);
 const selectedLayer = () => project.layers.find((layer) => layer.id === project.selected);
 
 function allocateLayerId() {
@@ -664,12 +648,24 @@ byId("settings-form").addEventListener("submit", () => {
 });
 
 const templateDialog = byId("template-dialog");
+const templateOptions = byId("template-options");
+for (const template of projectTemplates) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button";
+  button.dataset.template = template.id;
+  button.textContent = template.project.title;
+  templateOptions.append(button);
+}
 byId("open-templates").addEventListener("click", () => templateDialog.showModal());
-templateDialog.addEventListener("click", (event) => {
+templateOptions.addEventListener("click", (event) => {
   const button = event.target.closest("[data-template]");
   if (!button) return;
+  const template = projectTemplates.find(({ id }) => id === button.dataset.template);
+  const { width, height } = project;
   remember();
-  project = template(button.dataset.template, project.width, project.height);
+  project = structuredClone(template.project);
+  if (template.keepCanvasSize) Object.assign(project, { width, height });
   zoom = 1;
   templateDialog.close();
   render();

@@ -1,0 +1,16 @@
+{
+  "format": "led-web-editor",
+  "version": 1,
+  "project": {
+    "title": "铁路方向幕",
+    "width": 64,
+    "height": 20,
+    "selected": 1,
+    "layers": [
+      { "id": 1, "name": "目的地", "type": "text", "text": "新宿", "x": 21, "y": 0, "w": 42, "h": 12, "font": "fusion", "size": 12, "color": "#ffb73e", "visible": true },
+      { "id": 2, "name": "英文副标题", "type": "text", "text": "Shinjuku", "x": 21, "y": 12, "w": 42, "h": 8, "font": "fusion", "size": 8, "color": "#ffb73e", "visible": true },
+      { "id": 3, "name": "种别文字", "type": "text", "text": "快速", "x": 1, "y": 2, "w": 18, "h": 16, "font": "fusion", "size": 8, "color": "#fff1d6", "visible": true },
+      { "id": 4, "name": "种别底色", "type": "block", "x": 1, "y": 1, "w": 18, "h": 18, "color": "#c83224", "visible": true }
+    ]
+  }
+}

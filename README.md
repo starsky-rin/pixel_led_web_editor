@@ -20,6 +20,12 @@
 
 工程 JSON 的 `format` 为 `led-web-editor`，`version` 从 1 开始。执行 `node --test tests/project-file.test.js` 可检查文件往返和无效文件处理。
 
+## 添加模板
+
+内置模板源文件位于 `templates/`。要新增模板，可以在编辑器中保存一份 JSON 工程，复制到该目录，并用独立的文件名保存。文件名用于标识模板，`project.title` 会显示在模板列表中。模板默认使用自身的画布尺寸。若要沿用当前工程尺寸，可在模板 JSON 顶层设置 `"keepCanvasSize": true`。
+
+执行 `node scripts/build-templates.js` 校验模板并更新 `templates/catalog.js`，再重新打开网页。提交模板时一并提交更新后的索引，方便直接打开 `index.html` 离线使用。
+
 ## 点阵字体
 
 选中文字图层后，在「外观」选择字体和字高。缝合像素字体与 CG 均支持 8、10、12 px，CG pixel 4x5 mono 还提供 4 px 和原生 5 px。以 4 或 5 px 切回缝合像素字体时，字高改为 8 px。缺字显示为问号。各字库的位图与度量存放在 `src/fonts/`，可离线使用。

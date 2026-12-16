@@ -1,0 +1,12 @@
+{
+  "format": "led-web-editor",
+  "version": 1,
+  "keepCanvasSize": true,
+  "project": {
+    "title": "空白画布",
+    "width": 64,
+    "height": 20,
+    "layers": [],
+    "selected": null
+  }
+}
