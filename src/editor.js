@@ -7,6 +7,7 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => (
 })[character]);
 const resolutions = [[64, 20], [96, 16], [96, 20], [96, 32], [128, 32], [128, 64]];
 const sizeLabel = (width, height) => `${width} × ${height}`;
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 const display = byId("display");
 const preview = byId("preview-display");
@@ -148,17 +149,18 @@ function updateRuler(element, length) {
 function renderBoard() {
   const { width, height } = project;
   const styles = getComputedStyle(area);
-  const availableWidth = area.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
-  const availableHeight = area.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
-  const scale = Math.max(1, Math.min(availableWidth / width, availableHeight / height, 13) * zoom);
-  const screenWidth = Math.round(width * scale);
-  const screenHeight = Math.round(height * scale);
+  // 以滚动条出现前的区域为基准。放大时滚动条不会反过来改变适屏倍率。
+  const availableWidth = area.offsetWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
+  const availableHeight = area.offsetHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
+  const scale = Math.min(availableWidth / width, availableHeight / height, 13) * zoom;
+  const screenWidth = Math.max(1, Math.round(width * scale));
+  const screenHeight = Math.max(1, Math.round(height * scale));
   board.style.width = `${screenWidth}px`;
   board.style.height = `${screenHeight}px`;
 
   const { context, stepX, stepY } = drawView(display, nativeFrame, screenWidth, screenHeight, view, grid);
   const selected = selectedLayer();
-  if (selected?.visible && (grid || drag)) {
+  if (selected?.visible && (grid || drag || display.matches(":focus-visible"))) {
     context.strokeStyle = "#e6d6b688";
     context.setLineDash([4, 3]);
     context.strokeRect(selected.x * stepX, selected.y * stepY, selected.w * stepX, selected.h * stepY);
@@ -256,7 +258,7 @@ function changeProperty(input) {
   if (input.type === "number") {
     const next = input.valueAsNumber;
     value = Number.isFinite(next)
-      ? Math.min(Number(input.max), Math.max(Number(input.min), Math.round(next)))
+      ? clamp(Math.round(next), Number(input.min), Number(input.max))
       : layer[input.name];
     input.value = value;
   }
@@ -291,6 +293,12 @@ layers.addEventListener("click", (event) => {
 });
 
 properties.addEventListener("submit", (event) => event.preventDefault());
+properties.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.target.type !== "number" || event.isComposing) return;
+  event.preventDefault();
+  changeProperty(event.target);
+  editingField = null;
+});
 properties.addEventListener("input", (event) => {
   if (event.target instanceof HTMLInputElement && event.target.type !== "number") changeProperty(event.target);
 });
@@ -340,6 +348,10 @@ function canvasPoint(event) {
   };
 }
 
+function layerPosition(x, y) {
+  return { x: clamp(x, -512, 512), y: clamp(y, -256, 256) };
+}
+
 display.addEventListener("pointerdown", (event) => {
   if (!event.isPrimary || event.button !== 0) return;
   const point = canvasPoint(event);
@@ -359,8 +371,10 @@ display.addEventListener("pointermove", (event) => {
   if (drag?.pointer !== event.pointerId) return;
   const layer = selectedLayer();
   const point = canvasPoint(event);
-  const x = Math.min(512, Math.max(-512, drag.x + Math.round(point.x - drag.start.x)));
-  const y = Math.min(256, Math.max(-256, drag.y + Math.round(point.y - drag.start.y)));
+  const { x, y } = layerPosition(
+    drag.x + Math.round(point.x - drag.start.x),
+    drag.y + Math.round(point.y - drag.start.y),
+  );
   if (layer.x === x && layer.y === y) return;
   if (!drag.moved) remember();
   drag.moved = true;
@@ -371,14 +385,50 @@ display.addEventListener("pointermove", (event) => {
   renderBoard();
 });
 
-display.addEventListener("lostpointercapture", (event) => {
+function finishDrag(event) {
   if (drag?.pointer !== event.pointerId) return;
   drag = null;
   renderBoard();
+}
+
+for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  display.addEventListener(eventName, finishDrag);
+}
+
+const nudgeDirections = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+};
+display.addEventListener("keydown", (event) => {
+  const direction = nudgeDirections[event.key];
+  const layer = selectedLayer();
+  if (!direction || !layer?.visible || drag || event.ctrlKey || event.metaKey || event.altKey) return;
+  event.preventDefault();
+  const [dx, dy] = direction;
+  const { x, y } = layerPosition(layer.x + dx, layer.y + dy);
+  if (layer.x === x && layer.y === y) return;
+  remember();
+  Object.assign(layer, { x, y });
+  renderProperties();
+  renderNativeFrame();
+  renderBoard();
 });
+display.addEventListener("focus", renderBoard);
+display.addEventListener("blur", renderBoard);
 
 byId("undo").addEventListener("click", () => restore(history, redoHistory));
 byId("redo").addEventListener("click", () => restore(redoHistory, history));
+document.addEventListener("keydown", (event) => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || drag) return;
+  if (document.querySelector("dialog[open]") || event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  const key = event.key.toLowerCase();
+  if (key === "z" && !event.shiftKey) {
+    event.preventDefault();
+    restore(history, redoHistory);
+  } else if (key === "y" || (key === "z" && event.shiftKey)) {
+    event.preventDefault();
+    restore(redoHistory, history);
+  }
+});
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => {
   view = button.dataset.view;
   document.querySelectorAll("[data-view]").forEach((option) => option.setAttribute("aria-pressed", option === button));
@@ -402,8 +452,12 @@ const canvasPreset = byId("canvas-preset");
 const canvasWidth = byId("canvas-width");
 const canvasHeight = byId("canvas-height");
 const settingsDialog = byId("settings-dialog");
+const previewPreset = byId("preview-preset");
+const previewWidth = byId("preview-width");
+const previewHeight = byId("preview-height");
+const customPreviewSize = byId("custom-preview-size");
 canvasPreset.innerHTML = resolutionOptions("自定义");
-byId("preview-preset").innerHTML = resolutionOptions("工程画布");
+previewPreset.innerHTML = resolutionOptions("工程画布") + '<option value="custom">自定义</option>';
 
 function matchPreset() {
   const size = `${canvasWidth.value}x${canvasHeight.value}`;
@@ -421,8 +475,10 @@ canvasPreset.addEventListener("change", () => {
 });
 canvasWidth.addEventListener("input", matchPreset);
 canvasHeight.addEventListener("input", matchPreset);
-byId("settings-form").addEventListener("submit", (event) => {
-  if (event.submitter?.value !== "apply") return;
+settingsDialog.querySelectorAll("[data-close-settings]").forEach((button) => {
+  button.addEventListener("click", () => settingsDialog.close());
+});
+byId("settings-form").addEventListener("submit", () => {
   const width = canvasWidth.valueAsNumber;
   const height = canvasHeight.valueAsNumber;
   if (width === project.width && height === project.height) return;
@@ -446,8 +502,15 @@ templateDialog.addEventListener("click", (event) => {
 
 function renderPreview() {
   if (!previewDialog.open) return;
-  const preset = byId("preview-preset").value;
-  const [width, height] = preset ? preset.split("x").map(Number) : [project.width, project.height];
+  const preset = previewPreset.value;
+  let { width, height } = project;
+  if (preset === "custom") {
+    if (!previewWidth.validity.valid || !previewHeight.validity.valid) return;
+    width = previewWidth.valueAsNumber;
+    height = previewHeight.valueAsNumber;
+  } else if (preset) {
+    [width, height] = preset.split("x").map(Number);
+  }
   const context = setFrameSize(targetFrame, width, height);
   context.imageSmoothingEnabled = false;
   context.fillStyle = "#000";
@@ -460,8 +523,8 @@ function renderPreview() {
   context.drawImage(nativeFrame, Math.floor((width - frameWidth) / 2), Math.floor((height - frameHeight) / 2), frameWidth, frameHeight);
   const maxWidth = preview.parentElement.clientWidth - 40;
   const scale = Math.min(maxWidth / width, 320 / height, 14);
-  const cssWidth = Math.round(width * scale);
-  const cssHeight = Math.round(height * scale);
+  const cssWidth = Math.max(1, Math.round(width * scale));
+  const cssHeight = Math.max(1, Math.round(height * scale));
   preview.style.width = `${cssWidth}px`;
   preview.style.height = `${cssHeight}px`;
   drawView(preview, targetFrame, cssWidth, cssHeight, view);
@@ -471,7 +534,16 @@ byId("open-preview").addEventListener("click", () => {
   previewDialog.showModal();
   renderPreview();
 });
-byId("preview-preset").addEventListener("change", renderPreview);
+previewPreset.addEventListener("change", () => {
+  customPreviewSize.hidden = previewPreset.value !== "custom";
+  if (!customPreviewSize.hidden && previewWidth.value === "" && previewHeight.value === "") {
+    previewWidth.value = project.width;
+    previewHeight.value = project.height;
+  }
+  renderPreview();
+});
+previewWidth.addEventListener("input", renderPreview);
+previewHeight.addEventListener("input", renderPreview);
 byId("preview-fit").addEventListener("change", renderPreview);
 new ResizeObserver(renderBoard).observe(area);
 window.addEventListener("resize", renderPreview);

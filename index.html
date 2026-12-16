@@ -108,7 +108,7 @@
           <div class="ruler ruler-x" id="ruler-x" aria-hidden="true"></div>
           <div class="ruler ruler-y" id="ruler-y" aria-hidden="true"></div>
           <div class="board" id="board">
-            <canvas id="display" aria-label="铁路方向幕编辑预览"></canvas>
+            <canvas id="display" tabindex="0" aria-label="编辑画布，可用方向键移动选中的图层"></canvas>
           </div>
         </div>
       </div>
@@ -130,7 +130,7 @@
 
   <dialog id="settings-dialog">
     <form method="dialog" id="settings-form">
-      <div class="dialog-heading"><h2>工程画布尺寸</h2><button class="icon-button" type="submit" value="cancel" formnovalidate aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
+      <div class="dialog-heading"><h2>工程画布尺寸</h2><button class="icon-button" type="button" data-close-settings aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></div>
       <div class="dialog-body">
         <label class="field">分辨率<select id="canvas-preset"></select></label>
         <div class="split-fields">
@@ -138,7 +138,7 @@
           <label class="field">高度<input id="canvas-height" type="number" min="1" max="256" required></label>
         </div>
       </div>
-      <div class="dialog-footer"><button class="button" type="submit" value="cancel" formnovalidate>取消</button><button class="button primary" type="submit" value="apply">应用</button></div>
+      <div class="dialog-footer"><button class="button" type="button" data-close-settings>取消</button><button class="button primary" type="submit" value="apply">应用</button></div>
     </form>
   </dialog>
 
@@ -156,6 +156,12 @@
       <div class="split-fields">
         <label class="field">目标屏幕<select id="preview-preset"></select></label>
         <label class="field">画面适配<select id="preview-fit"><option value="contain">等比缩放留黑边</option><option value="crop">居中裁切</option></select></label>
+      </div>
+      <div id="custom-preview-size" hidden>
+        <div class="split-fields">
+          <label class="field">目标宽度<input id="preview-width" type="number" min="1" max="512" required></label>
+          <label class="field">目标高度<input id="preview-height" type="number" min="1" max="256" required></label>
+        </div>
       </div>
       <div class="device-preview"><canvas id="preview-display" aria-label="目标屏幕显示效果"></canvas></div>
     </div>

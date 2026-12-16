@@ -161,6 +161,7 @@ h3 { font-size: 12px; font-weight: 700; }
   box-shadow: 0 0 0 5px #101211, 0 0 0 6px #383b37, 0 15px 32px #0b0d0dbd;
 }
 .board canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.board:has(canvas:focus-visible) { outline: 2px solid var(--accent); }
 .ruler { position: absolute; display: flex; justify-content: space-between; color: #aab0ad; font: 10px ui-monospace, monospace; pointer-events: none; }
 .ruler-x { inset: -25px 0 auto; align-items: end; }
 .ruler-y { inset: 0 auto 0 -29px; width: 18px; align-items: end; flex-direction: column; }
