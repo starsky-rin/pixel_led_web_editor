@@ -49,7 +49,6 @@ h3 { font-size: 12px; font-weight: 700; }
 }
 .version { font: 11px ui-monospace, monospace; color: #666b6c; border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; }
 .masthead-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.masthead-actions summary .icon { width: 13px; height: 13px; }
 .project-header { justify-content: space-between; gap: 12px; min-height: 58px; padding-block: 8px; }
 .project-title, .project-tools, .history-tools { display: flex; align-items: center; gap: 12px; }
 .project-title { min-width: 0; }
@@ -99,7 +98,29 @@ h3 { font-size: 12px; font-weight: 700; }
 .menu-content button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 9px; border-radius: 5px; font-size: 12px; }
 .menu-content button:hover { background: #f2f2ef; }
 .layer-list { flex: 1; padding: 12px 10px; }
+.layer-grip {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
+  height: 36px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.layer-grip .icon { width: 13px; height: 16px; }
+.layer-row.drop-before::before, .layer-row.drop-after::after {
+  content: "";
+  position: absolute;
+  inset-inline: 2px;
+  height: 2px;
+  background: #bb750e;
+  pointer-events: none;
+}
+.layer-row.drop-before::before { top: -4px; }
+.layer-row.drop-after::after { bottom: -4px; }
 .layer-row {
+  position: relative;
   display: flex;
   align-items: center;
   min-height: 51px;
@@ -190,6 +211,7 @@ h3 { font-size: 12px; font-weight: 700; }
 .field input[type="number"] { font-variant-numeric: tabular-nums; }
 .split-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .font-field { margin-bottom: 10px; }
+.inspector-section .field + .field { margin-top: 8px; }
 .color-readout { display: flex; min-height: 34px; align-items: center; gap: 8px; background: #fafaf8; border: 1px solid #e2e3de; border-radius: 6px; padding: 4px 8px; }
 .color-readout input { width: 21px; height: 21px; background: none; border: 0; padding: 0; cursor: pointer; }
 .color-readout output { font: 11px ui-monospace, monospace; }
@@ -219,6 +241,10 @@ dialog::backdrop { background: #171b1db0; }
   .workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .studio { grid-column: 1 / -1; grid-row: 1; min-height: 350px; }
   .inspector { border-left: 0; }
+}
+@media (max-width: 540px) {
+  .masthead { height: auto; flex-wrap: wrap; padding-block: 8px; }
+  .masthead-actions { flex-basis: 100%; justify-content: flex-end; }
 }
 @media (max-width: 440px) {
   .project-header, .masthead { padding-inline: 12px; }

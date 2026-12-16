@@ -27,6 +27,7 @@ let grid = false;
 let zoom = 1;
 let editingField = null;
 let drag = null;
+let layerDrag = null;
 let brushEnabled = false;
 let stroke = null;
 
@@ -192,6 +193,7 @@ function renderLayers() {
       ? `<span class="swatch" style="background:${layer.color}"></span>`
       : icon(layer.type === "text" ? "type" : "grid");
     return `<div class="layer-row${selected ? " selected" : ""}">
+      <span class="layer-grip" data-layer-grip="${layer.id}" title="拖动调整图层顺序" aria-hidden="true">${icon("grip")}</span>
       <button type="button" class="layer-select" data-select="${layer.id}" aria-pressed="${selected}">
         <span class="layer-icon">${thumbnail}</span>
         <span class="layer-copy"><strong>${name}</strong>${layer.type === "pixels" ? "" : `<small>${escapeHtml(layer.text ?? "色块")}</small>`}</span>
@@ -214,7 +216,10 @@ function renderProperties() {
   const isText = layer.type === "text";
   const index = project.layers.indexOf(layer);
   properties.innerHTML = `
-    ${isText ? `<section class="inspector-section"><h3>内容</h3><label class="field">显示文字<input name="text" maxlength="120" value="${escapeHtml(layer.text)}"></label></section>` : ""}
+    <section class="inspector-section"><h3>图层</h3>
+      <label class="field">图层名称<input name="name" maxlength="80" value="${escapeHtml(layer.name)}"></label>
+      ${isText ? `<label class="field">显示文字<input name="text" maxlength="120" value="${escapeHtml(layer.text)}"></label>` : ""}
+    </section>
     <section class="inspector-section"><h3>位置与尺寸</h3>
       <div class="split-fields">
         ${numberField("X", "x", layer.x, -512, 512)}
@@ -273,6 +278,10 @@ function changeProperty(input) {
   }
   if (!(input instanceof HTMLInputElement)) return;
   let value = input.value;
+  if (input.name === "name") {
+    value = value.trim() || layer.name;
+    input.value = value;
+  }
   if (input.type === "number") {
     const next = input.valueAsNumber;
     value = Number.isFinite(next)
@@ -312,38 +321,106 @@ layers.addEventListener("click", (event) => {
 
 properties.addEventListener("submit", (event) => event.preventDefault());
 properties.addEventListener("keydown", (event) => {
-  if (event.key !== "Enter" || event.target.type !== "number" || event.isComposing) return;
+  if (event.key !== "Enter" || event.isComposing || (event.target.type !== "number" && event.target.name !== "name")) return;
   event.preventDefault();
   changeProperty(event.target);
   editingField = null;
 });
 properties.addEventListener("input", (event) => {
-  if (event.target instanceof HTMLInputElement && event.target.type !== "number") changeProperty(event.target);
+  if (event.target instanceof HTMLInputElement && event.target.type !== "number" && event.target.name !== "name") {
+    changeProperty(event.target);
+  }
 });
 properties.addEventListener("change", (event) => {
   changeProperty(event.target);
   editingField = null;
 });
 properties.addEventListener("focusout", () => { editingField = null; });
+
+function reorderLayer(from, to) {
+  if (from === to) return;
+  remember();
+  const [layer] = project.layers.splice(from, 1);
+  project.layers.splice(to, 0, layer);
+  render();
+}
+
+layers.addEventListener("pointerdown", (event) => {
+  const grip = event.target.closest("[data-layer-grip]");
+  if (!grip || !event.isPrimary || event.button !== 0) return;
+  event.preventDefault();
+  layerDrag = { id: Number(grip.dataset.layerGrip), pointer: event.pointerId, startY: event.clientY, slot: null };
+  grip.setPointerCapture(event.pointerId);
+});
+
+function moveLayerGrip(event) {
+  if (layerDrag?.pointer !== event.pointerId) return;
+  layers.querySelector(".drop-before, .drop-after")?.classList.remove("drop-before", "drop-after");
+  layerDrag.slot = null;
+  const bounds = layers.getBoundingClientRect();
+  if (Math.abs(event.clientY - layerDrag.startY) < 4 || event.clientX < bounds.left ||
+      event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) return;
+
+  // 按每一行的中点判定插到前面还是后面，最后一个槽位落在列表末尾。
+  const rows = Array.from(layers.children);
+  const index = rows.findIndex((row) => {
+    const box = row.getBoundingClientRect();
+    return event.clientY < box.top + box.height / 2;
+  });
+  layerDrag.slot = index < 0 ? rows.length : index;
+  if (index < 0) rows.at(-1)?.classList.add("drop-after");
+  else rows[index].classList.add("drop-before");
+}
+
+window.addEventListener("pointermove", moveLayerGrip);
+function finishLayerGrip(event) {
+  if (layerDrag?.pointer !== event.pointerId) return;
+  if (event.type === "pointerup") moveLayerGrip(event);
+  const { id, slot } = layerDrag;
+  layerDrag = null;
+  layers.querySelector(".drop-before, .drop-after")?.classList.remove("drop-before", "drop-after");
+  if (event.type !== "pointerup" || slot === null) return;
+  const from = project.layers.findIndex((layer) => layer.id === id);
+  if (from >= 0) reorderLayer(from, slot > from ? slot - 1 : slot);
+}
+window.addEventListener("pointerup", finishLayerGrip);
+window.addEventListener("pointercancel", finishLayerGrip);
+
 properties.addEventListener("click", (event) => {
   const button = event.target.closest("[data-move], [data-delete]");
   const layer = selectedLayer();
   if (!button || !layer) return;
   const index = project.layers.indexOf(layer);
+  if (button.hasAttribute("data-move")) {
+    reorderLayer(index, index + Number(button.dataset.move));
+    return;
+  }
   remember();
   project.layers.splice(index, 1);
-  if (button.hasAttribute("data-delete")) {
-    project.selected = project.layers[Math.min(index, project.layers.length - 1)]?.id ?? null;
-  } else {
-    project.layers.splice(index + Number(button.dataset.move), 0, layer);
-  }
+  project.selected = project.layers[Math.min(index, project.layers.length - 1)]?.id ?? null;
   render();
 });
+
+function insertPixelLayer() {
+  const layer = {
+    id: allocateLayerId(), name: "像素图层", type: "pixels", x: 0, y: 0,
+    w: project.width, h: project.height, pixels: {}, visible: true,
+  };
+  project.layers.unshift(layer);
+  project.selected = layer.id;
+  return layer;
+}
 
 byId("add-layer-menu").addEventListener("click", (event) => {
   const button = event.target.closest("[data-add]");
   if (!button) return;
   remember();
+  byId("add-layer-menu").open = false;
+  if (button.dataset.add === "pixels") {
+    insertPixelLayer();
+    render();
+    return;
+  }
   const isText = button.dataset.add === "text";
   const id = allocateLayerId();
   const layer = {
@@ -354,7 +431,6 @@ byId("add-layer-menu").addEventListener("click", (event) => {
   if (isText) Object.assign(layer, { text: "文字", font: "fusion", size: 8 });
   project.layers.unshift(layer);
   project.selected = id;
-  byId("add-layer-menu").open = false;
   render();
 });
 
@@ -424,12 +500,7 @@ display.addEventListener("pointerdown", (event) => {
     const createLayer = layer?.type !== "pixels" || !layer.visible;
     if (createLayer) {
       remember();
-      layer = {
-        id: allocateLayerId(), name: "像素图层", type: "pixels", x: 0, y: 0,
-        w: project.width, h: project.height, pixels: {}, visible: true,
-      };
-      project.layers.unshift(layer);
-      project.selected = layer.id;
+      layer = insertPixelLayer();
       renderLayers();
       renderProperties();
     }
@@ -650,23 +721,15 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const projectFileMenu = byId("project-file-menu");
 const openProjectButton = byId("open-project");
 const projectFileInput = byId("project-file-input");
-
-function closeProjectFileMenu() {
-  projectFileMenu.open = false;
-  projectFileMenu.querySelector("summary").focus();
-}
 
 byId("save-project").addEventListener("click", () => {
   const blob = new Blob([serializeProjectFile(project)], { type: "application/json" });
   downloadBlob(blob, projectFilename("json"));
-  closeProjectFileMenu();
 });
 
 openProjectButton.addEventListener("click", () => {
-  closeProjectFileMenu();
   projectFileInput.click();
 });
 
@@ -689,7 +752,7 @@ projectFileInput.addEventListener("change", async () => {
   // 校验全部通过后才替换工程，原来的工程可通过一次撤销恢复。
   remember();
   project = loadedProject;
-  drag = stroke = editingField = null;
+  drag = stroke = layerDrag = editingField = null;
   zoom = 1;
   render();
 });

@@ -41,6 +41,7 @@
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M8 21h8"/></symbol>
     <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3"/></symbol>
   </svg>
 
   <header class="masthead">
@@ -50,13 +51,8 @@
     </div>
     <span class="version">v0.2</span>
     <div class="masthead-actions">
-      <details class="menu" id="project-file-menu">
-        <summary class="button">工程 <svg class="icon"><use href="#i-chevron"/></svg></summary>
-        <div class="menu-content">
-          <button id="open-project" type="button">打开工程</button>
-          <button id="save-project" type="button">保存工程</button>
-        </div>
-      </details>
+      <button class="button" id="open-project" type="button">打开工程</button>
+      <button class="button" id="save-project" type="button">保存工程</button>
       <input id="project-file-input" type="file" accept=".json,application/json" hidden>
       <button class="button primary" id="open-preview" type="button">
         <svg class="icon"><use href="#i-expand"/></svg> 目标屏预览
@@ -89,6 +85,7 @@
           <div class="menu-content">
             <button type="button" data-add="text">添加文字</button>
             <button type="button" data-add="block">添加色块</button>
+            <button type="button" data-add="pixels">添加像素图层</button>
           </div>
         </details>
       </div>
