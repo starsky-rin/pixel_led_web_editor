@@ -266,6 +266,9 @@ dialog::backdrop { background: #171b1db0; }
   .inspector { border-left: 0; }
 }
 #gif-progress { width: 100%; }
+.gif-output-size { margin: 0; color: #575d5b; font-size: 12px; }
+.gif-settings-actions { flex-wrap: wrap; }
+.gif-settings-actions > div { display: flex; gap: 8px; margin-left: auto; }
 
 @media (max-width: 540px) {
   .project-header { flex-wrap: wrap; }
@@ -290,3 +293,32 @@ dialog::backdrop { background: #171b1db0; }
   .layer-panel { border-right: 0; }
   .studio { grid-column: 1; }
 }
+
+.track-panel { margin-top: 8px; font-size: 12px; }
+.track-panel summary { cursor: pointer; font-weight: 600; }
+#track-status { margin-left: 10px; color: #ffbe56; font-weight: 400; font-variant-numeric: tabular-nums; }
+#tracks { height: 155px; overflow: auto; margin-top: 6px; padding-right: 7px; user-select: none; }
+.track-row { display: grid; grid-template-columns: min(28%, 118px) minmax(0, 1fr); gap: 10px; align-items: center; height: 31px; }
+.track-header { position: sticky; top: 0; background: #232729; z-index: 1; color: #bdc4c3; font-size: 11px; }
+.track-name { text-align: left; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; background: transparent; border: none; padding: 3px; }
+.track-name[aria-pressed=true] { color: #ffbe56; }
+.track-lane { position: relative; height: 100%; cursor: crosshair; touch-action: none; background: linear-gradient(90deg,#424747 1px,transparent 1px) 0 0 / 25% 100%; }
+.track-lane::after { content: ""; position: absolute; inset: 0 auto 0 var(--head); width: 1px; background: #fff; pointer-events: none; }
+.scale { display: flex; align-items: center; justify-content: space-between; background: none; font-variant-numeric: tabular-nums; }
+.scale span { position: absolute; transform: translateX(-50%); }
+.scale span:first-child { left: 0; transform: none; }
+.scale span:nth-child(2) { left: 25%; }
+.scale span:nth-child(3) { left: 50%; }
+.scale span:nth-child(4) { left: 75%; }
+.scale span:last-child { left: auto; right: 0; transform: none; }
+.head-grip { position: absolute; left: var(--head); transform: translateX(-50%); bottom: 0; border: 5px solid transparent; border-top-color: white; border-bottom: 0; }
+.time-bar { position: absolute; top: 4px; bottom: 4px; min-width: 3px; border-radius: 4px; background: #659e9c; cursor: grab; container-type: inline-size; }
+.track-name[aria-pressed=true] + .track-lane .time-bar { background: #f6ad38; outline: 1px solid #ffdb9b; }
+.track-lane .time-bar.muted { background: #686e70; }
+.time-bar i { position: absolute; inset-block: 0; width: 10px; cursor: ew-resize; background: linear-gradient(#2334,#2334) center / 3px 13px no-repeat; }
+.time-bar i:last-child { right: 0; }
+@container (width < 28px) { .time-bar i { display: none; } }
+@media (max-width: 540px) { .scale span:nth-child(even):not(:last-child) { display: none; } }
+
+.time-bar.once i { display: none; }
+.field input[readonly] { color: #656965; background: #efefeb; }

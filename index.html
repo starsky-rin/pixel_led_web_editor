@@ -51,7 +51,7 @@
       <span class="brand-icon" aria-hidden="true"></span>
       <span>点阵编辑器</span>
     </div>
-    <span class="version">v0.4</span>
+    <span class="version">v0.4.1</span>
     <div class="masthead-actions">
       <button class="button" id="open-project" type="button">打开工程</button>
       <button class="button" id="save-project" type="button">保存工程</button>
@@ -132,7 +132,12 @@
           <input type="range" data-seek min="0" max="3999" step="1" value="0" aria-label="播放位置">
           <span class="playback-time"><span data-playhead>0.000</span> 秒</span>
         </div>
-        <label class="loop-length">循环时长 <input id="loop-duration" type="number" min="0.001" max="600" step="0.001" value="4" required> 秒</label>
+        <label class="loop-length">循环时长 <select id="loop-mode" aria-label="循环时长模式"><option value="manual">手动</option><option value="auto">自动</option></select> <input id="loop-duration" aria-label="循环时长（秒）" type="number" min="0.001" max="600" step="0.001" value="4" required> 秒</label>
+        <details class="track-panel" open>
+          <summary>图层时间线 <span id="track-status"></span></summary>
+          <label class="track-snap"><input id="track-snap" type="checkbox" checked> 吸附</label>
+          <div id="tracks"></div>
+        </details>
         <p id="loop-error" class="timing-error" role="status" hidden></p>
       </section>
       <div class="studio-footer">
@@ -150,6 +155,47 @@
       <form id="properties" autocomplete="off"></form>
     </aside>
   </main>
+
+  <dialog id="gif-settings-dialog" aria-labelledby="gif-settings-heading">
+    <form id="gif-settings-form">
+      <div class="dialog-heading"><h2 id="gif-settings-heading">GIF 导出设置</h2></div>
+      <div class="dialog-body">
+        <label class="field">帧率<select name="fps">
+          <option value="5">5 fps</option>
+          <option value="10">10 fps</option>
+          <option value="15">15 fps</option>
+          <option value="20">20 fps</option>
+          <option value="25" selected>25 fps</option>
+          <option value="30">30 fps</option>
+          <option value="50">50 fps</option>
+        </select></label>
+        <div class="split-fields">
+          <label class="field">播放方式<select name="loop">
+            <option value="infinite" selected>无限循环</option>
+            <option value="once">播放一次</option>
+            <option value="count">指定播放次数</option>
+          </select></label>
+          <label class="field">输出倍率<select name="scale" aria-describedby="gif-output-size">
+            <option value="1" selected>1×（原始尺寸）</option>
+            <option value="2">2×</option>
+            <option value="3">3×</option>
+            <option value="4">4×</option>
+          </select></label>
+        </div>
+        <div id="gif-count-field" hidden>
+          <label class="field">播放次数（含首次）<input name="playCount" type="number" min="2" max="65536" value="2" required disabled></label>
+        </div>
+        <p id="gif-output-size" class="gif-output-size" aria-live="polite"></p>
+      </div>
+      <div class="dialog-footer gif-settings-actions">
+        <button type="reset" class="button">恢复默认</button>
+        <div>
+          <button type="button" class="button" id="gif-settings-cancel">取消</button>
+          <button type="submit" class="button primary">开始导出</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="gif-dialog" aria-labelledby="gif-heading">
     <div class="dialog-heading"><h2 id="gif-heading">正在导出 GIF</h2></div>

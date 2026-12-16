@@ -89,15 +89,16 @@ function gifLzw(indices, minimumBits) {
 const gifWord = (number) => [number & 255, number >>> 8];
 
 class LoopGifEncoder {
-  constructor(width, height) {
+  constructor(width, height, repeatCount = 0) {
     this.width = width;
     this.height = height;
     const header = new TextEncoder().encode("GIF89a");
-    const loopId = new TextEncoder().encode("NETSCAPE2.0");
-    this.parts = [header, Uint8Array.of(
-      ...gifWord(width), ...gifWord(height), 0x70, 0, 0,
-      0x21, 0xff, 11, ...loopId, 3, 1, 0, 0, 0,
-    )];
+    this.parts = [header, Uint8Array.of(...gifWord(width), ...gifWord(height), 0x70, 0, 0)];
+    // GIF 记录首次播放后的重复次数。0 表示无限循环，播放一次时省略扩展块。
+    if (repeatCount !== null) {
+      const loopId = new TextEncoder().encode("NETSCAPE2.0");
+      this.parts.push(Uint8Array.of(0x21, 0xff, 11, ...loopId, 3, 1, ...gifWord(repeatCount), 0));
+    }
   }
 
   addFrame(rgba, delay) {

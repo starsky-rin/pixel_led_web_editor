@@ -58,7 +58,7 @@ function compactCgGlyph(glyph, character) {
   return { ...glyph, h: rows.length, rows };
 }
 
-function drawPixelText(context, layer, scrollSteps = 0) {
+function layoutPixelText(layer) {
   const isCg = layer.font === "cg";
   const compact = isCg && layer.size === 4;
   const nativeSize = { cg: 5, liora: 12 }[layer.font] ?? layer.size;
@@ -70,18 +70,20 @@ function drawPixelText(context, layer, scrollSteps = 0) {
     return compact ? compactCgGlyph(glyph, character) : glyph;
   });
   const visible = run.filter((glyph) => glyph.w && glyph.h);
-  if (!visible.length) return;
+  if (!visible.length) return null;
   const width = run.reduce((total, glyph) => total + glyph.advance, 0);
   const last = run.at(-1);
   const lineWidth = compact && last.w ? width - last.advance + last.x + last.w : width;
   const top = Math.max(...visible.map((glyph) => glyph.y + glyph.h));
   const bottom = Math.min(...visible.map((glyph) => glyph.y));
+  let first = 0;
+  let end = 0;
   let left = layer.x + Math.floor((layer.w - Math.round(lineWidth * scale)) / 2);
   if (layer.scroll) {
     // 使用字形边界处理带偏移的字体，并在图层的固定窗口内裁切。
     let pen = 0;
-    let first = Infinity;
-    let end = -Infinity;
+    first = Infinity;
+    end = -Infinity;
     for (const glyph of run) {
       if (glyph.w && glyph.h) {
         first = Math.min(first, Math.round((pen + glyph.x) * scale));
@@ -89,7 +91,16 @@ function drawPixelText(context, layer, scrollSteps = 0) {
       }
       pen += glyph.advance;
     }
-    const travel = layer.w + end - first;
+  }
+  return { run, scale, top, bottom, first, end, left, travel: layer.w + end - first };
+}
+
+function drawPixelText(context, layer, scrollSteps = 0) {
+  const layout = layoutPixelText(layer);
+  if (!layout) return;
+  const { run, scale, top, bottom, first, end, travel } = layout;
+  let left = layout.left;
+  if (layer.scroll) {
     const step = scrollSteps % travel;
     left = layer.scroll.direction === "left"
       ? layer.x + layer.w - first - step

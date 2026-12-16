@@ -8,7 +8,29 @@ const isProjectObject = (value) => value !== null && typeof value === "object" &
 const isPixelInteger = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const isProjectColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 
+// 单次滚动只保存起点，终点与绘制共用字形边界。播放时复用测量结果。
+const onceMeasurements = new WeakMap();
+function layerEnd(layer) {
+  if (layer.timing?.mode !== "once") return layer.timing?.end;
+  const { text, font, size, w } = layer;
+  let cached = onceMeasurements.get(layer);
+  if (!cached || cached.text !== text || cached.font !== font || cached.size !== size || cached.w !== w) {
+    const travel = layoutPixelText(layer)?.travel ?? 0;
+    cached = { text, font, size, w, travel };
+    onceMeasurements.set(layer, cached);
+  }
+  const length = Math.max(1, Math.ceil(cached.travel * 1000 / layer.scroll.speed));
+  return Math.min(maxLoopDuration, layer.timing.start + length);
+}
+
+function projectLoopDuration(project) {
+  let end = project.autoDuration ? 0 : project.duration ?? defaultLoopDuration;
+  for (const layer of project.layers) end = Math.max(end, layerEnd(layer) ?? 0);
+  return end || defaultLoopDuration;
+}
+
 function serializeProjectFile(project) {
+  if (project.autoDuration) project = { ...project, duration: projectLoopDuration(project) };
   return JSON.stringify({ format: projectFileFormat, version: project.duration === undefined ? 1 : projectFileVersion, project }, null, 2) + "\n";
 }
 
@@ -33,11 +55,15 @@ function parseProjectFile(source) {
     throw new Error("工程的名称、画布尺寸或图层列表无效。");
   }
 
-  const { duration } = file.project;
+  const { duration, autoDuration } = file.project;
   const animated = file.version === projectFileVersion;
   // 动画时长和图层时段以整数毫秒保存，结束点不包含在显示范围内。
   if (animated && !isPixelInteger(duration, 1, maxLoopDuration)) {
     throw new Error("工程的循环时长无效。");
+  }
+
+  if (animated && autoDuration !== undefined && typeof autoDuration !== "boolean") {
+    throw new Error("工程的自动时长设置无效。");
   }
 
   const seenIds = new Set();
@@ -48,11 +74,12 @@ function parseProjectFile(source) {
     }
     if (animated && layer.timing !== undefined) {
       const timing = layer.timing;
-      if (!isProjectObject(timing) || !isPixelInteger(timing.start, 0, duration - 1) ||
-          !isPixelInteger(timing.end, timing.start + 1, duration)) {
+      if (!isProjectObject(timing) || (timing.mode !== undefined && timing.mode !== "once") ||
+          !isPixelInteger(timing.start, 0, duration - 1) ||
+          (timing.mode === "once" ? !layer.scroll || Object.hasOwn(timing, "end") : !isPixelInteger(timing.end, timing.start + 1, duration))) {
         throw new Error(`第 ${index + 1} 个图层的显示时段无效。`);
       }
-      validated.timing = { start: timing.start, end: timing.end };
+      validated.timing = timing.mode === "once" ? { mode: "once", start: timing.start } : { start: timing.start, end: timing.end };
     }
     if (animated && layer.scroll !== undefined) {
       const scroll = layer.scroll;
@@ -66,7 +93,7 @@ function parseProjectFile(source) {
     return validated;
   });
   return { title, width, height, layers: validatedLayers, selected: seenIds.has(selected) ? selected : null,
-    ...(animated ? { duration } : {}) };
+    ...(animated ? { duration, ...(autoDuration ? { autoDuration: true } : {}) } : {}) };
 }
 
 function parseProjectLayer(layer) {

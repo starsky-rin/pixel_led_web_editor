@@ -81,3 +81,32 @@ test("动画工程写入版本 2 并恢复循环时长、各层显示时段和�
   assert.throws(() => parseProjectFile(serializeProjectFile(invalidScroll)), /滚动设置/);
   assert.throws(() => parseProjectFile(serializeProjectFile({ ...animated, duration: 0 })), /循环时长/);
 });
+
+test("自动时长随最后一个指定时段保存，旧版读取仍有有效的数值时长", () => {
+  const done = { ...project, duration: 4000, autoDuration: true, layers: [
+    { ...project.layers[0], timing: { start: 2000, end: 7500 } },
+    { ...project.layers[1], timing: { start: 0, end: 3100 } },
+  ] };
+  const file = JSON.parse(serializeProjectFile(done));
+  assert.equal(file.project.duration, 7500);
+  assert.equal(parseProjectFile(JSON.stringify(file)).autoDuration, true);
+  assert.equal(JSON.parse(serializeProjectFile({ ...done, layers: [] })).project.duration, 4000);
+  file.project.autoDuration = "yes";
+  assert.throws(() => parseProjectFile(JSON.stringify(file)), /自动时长/);
+});
+
+test("单次播放保留非零起点并拒绝不支持的时段类型", () => {
+  const layer = { ...project.layers[1], scroll: { direction: "left", speed: 20 },
+    timing: { mode: "once", start: 1250 } };
+  const animated = { ...project, duration: 8000, layers: [layer] };
+  const restored = parseProjectFile(serializeProjectFile(animated));
+  assert.equal(restored.layers[0].timing.start, 1250);
+  assert.equal(restored.layers[0].timing.mode, "once");
+  for (const invalid of [
+    { ...layer, scroll: undefined },
+    { ...layer, timing: { mode: "unknown", start: 0, end: 1000 } },
+    { ...layer, timing: { mode: "once", start: 8000 } },
+  ]) {
+    assert.throws(() => parseProjectFile(serializeProjectFile({ ...animated, layers: [invalid] })), /显示时段/);
+  }
+});

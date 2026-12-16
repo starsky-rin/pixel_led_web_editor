@@ -181,6 +181,7 @@ function renderBoard() {
 }
 
 function renderLayers() {
+  renderTracks();
   layers.innerHTML = project.layers.map((layer) => {
     const selected = layer.id === project.selected;
     const name = escapeHtml(layer.name);
@@ -243,12 +244,10 @@ function renderProperties() {
     <section class="inspector-section"><h3>显示时段</h3>
       <label class="field timing-mode">显示方式<select name="timingMode">
         <option value="always" ${!layer.timing ? "selected" : ""}>整个循环</option>
-        <option value="timed" ${layer.timing ? "selected" : ""}>指定时段</option>
+        <option value="timed" ${layer.timing?.mode !== "once" && layer.timing ? "selected" : ""}>指定时段</option>
+        ${layer.scroll ? '<option value="once"' + (layer.timing?.mode === "once" ? ' selected' : '') + '>单次播放</option>' : ""}
       </select></label>
-      ${layer.timing ? `<div class="split-fields">
-        <label class="field">开始（秒）<input name="timingStart" type="number" min="0" max="${(loopDuration() - 1) / 1000}" step="0.001" value="${layer.timing.start / 1000}" required></label>
-        <label class="field">结束（秒）<input name="timingEnd" type="number" min="0.001" max="${loopDuration() / 1000}" step="0.001" value="${layer.timing.end / 1000}" required></label>
-      </div><p class="timing-error" role="status" hidden></p>` : ""}
+      ${timingFields(layer)}
     </section>
     <div class="layer-actions">
       <button class="icon-button" type="button" data-move="-1" title="上移图层" aria-label="上移图层" ${index === 0 ? "disabled" : ""}>${icon("up")}</button>
@@ -281,7 +280,11 @@ titleInput.addEventListener("blur", () => {
 });
 
 function render() {
+  // 手动循环扩展后立即记住新长度，确保保存重开前后的行为一致。
+  if (project.duration !== undefined && !project.autoDuration) project.duration = loopDuration();
   playhead = Math.min(playhead, loopDuration() - 1);
+  byId("loop-mode").value = project.autoDuration ? "auto" : "manual";
+  byId("loop-duration").disabled = Boolean(project.autoDuration);
   byId("loop-duration").value = loopDuration() / 1000;
   byId("loop-error").hidden = true;
   updatePlaybackControls();
@@ -305,6 +308,9 @@ function changeProperty(input) {
     if (direction === (layer.scroll?.direction ?? "none")) return;
     remember();
     if (direction === "none") {
+      if (layer.timing?.mode === "once") {
+        layer.timing = { start: layer.timing.start, end: layerEnd(layer) };
+      }
       delete layer.scroll;
     } else {
       project.duration = loopDuration();
@@ -320,11 +326,12 @@ function changeProperty(input) {
     if (speed === layer.scroll.speed) return;
     remember();
     layer.scroll.speed = speed;
+    syncOnceTiming(layer);
     renderNativeFrame();
     renderBoard();
     return;
   }
-  if (input.name === "timingMode" || input.name === "timingStart" || input.name === "timingEnd") {
+  if (input.name.startsWith("timing")) {
     changeLayerTiming(input, layer);
     return;
   }
@@ -339,6 +346,7 @@ function changeProperty(input) {
       renderProperties();
       properties.elements.font.focus();
     }
+    syncOnceTiming(layer);
     renderNativeFrame();
     renderBoard();
     return;
@@ -362,6 +370,7 @@ function changeProperty(input) {
   if (editingField !== input) remember();
   editingField = input;
   layer[input.name] = value;
+  syncOnceTiming(layer);
   if (input.name === "color") properties.querySelector("output").textContent = value.toUpperCase();
   renderLayers();
   renderNativeFrame();
@@ -578,8 +587,9 @@ display.addEventListener("pointerdown", (event) => {
     paintTo(point);
     return;
   }
-  const layer = project.layers.find(({ visible, timing, x, y, w, h, type, pixels }) => {
-    if (!isLayerOnFrame({ visible, timing }) || point.x < x || point.y < y || point.x >= x + w || point.y >= y + h) return false;
+  const layer = project.layers.find(candidate => {
+    const { x, y, w, h, type, pixels } = candidate;
+    if (!isLayerOnFrame(candidate) || point.x < x || point.y < y || point.x >= x + w || point.y >= y + h) return false;
     // 像素图层只有落笔的位置可命中，透明处继续检查下方图层。
     return type !== "pixels" || Object.hasOwn(pixels, `${Math.floor(point.x) - x},${Math.floor(point.y) - y}`);
   });
@@ -665,7 +675,7 @@ display.addEventListener("blur", renderBoard);
 byId("undo").addEventListener("click", () => restore(history, redoHistory));
 byId("redo").addEventListener("click", () => restore(redoHistory, history));
 document.addEventListener("keydown", (event) => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || drag || stroke) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || drag || stroke || trackDrag) return;
   if (document.querySelector("dialog[open]") || event.target.closest?.("input, select, textarea, [contenteditable]")) return;
   const key = event.key.toLowerCase();
   if (key === "z" && !event.shiftKey) {
@@ -970,17 +980,22 @@ byId("export-png").addEventListener("click", () => {
   }, "image/png");
 });
 
-function gifFrameTimes(snapshot, duration) {
+function gifFrameTimes(snapshot, duration, fps = 25) {
   const times = new Set([0, duration]);
   for (const layer of snapshot.layers) {
     if (!layer.visible) continue;
     // 20 ms 是常见浏览器能可靠播放的最短 GIF 帧延时。时段对齐到下一个 20 ms 边界。
     const start = Math.ceil((layer.timing?.start ?? 0) / 20) * 20;
-    const end = Math.ceil((layer.timing?.end ?? duration) / 20) * 20;
+    const end = Math.ceil((layerEnd(layer) ?? duration) / 20) * 20;
     times.add(start);
     times.add(end);
     if (layer.scroll && layer.text.trim()) {
-      for (let time = start + 40; time < end; time += 40) times.add(time);
+      // 每个采样点从起点独立换算，15/20/30 fps 对齐后不会逐帧累积误差。
+      for (let frame = 1; ; frame++) {
+        const time = start + Math.round(frame * 50 / fps) * 20;
+        if (time >= end) break;
+        times.add(time);
+      }
     }
   }
   return [...times].sort((a, b) => a - b);
@@ -989,21 +1004,52 @@ function gifFrameTimes(snapshot, duration) {
 const exportGifButton = byId("export-gif");
 const gifDialog = byId("gif-dialog");
 const gifProgress = byId("gif-progress");
+const gifSettingsDialog = byId("gif-settings-dialog");
+const gifSettingsForm = byId("gif-settings-form");
 
-exportGifButton.addEventListener("click", async () => {
+function updateGifSettings() {
+  const { loop, playCount, scale } = gifSettingsForm.elements;
+  const customCount = loop.value === "count";
+  byId("gif-count-field").hidden = !customCount;
+  playCount.disabled = !customCount;
+  const factor = Number(scale.value);
+  byId("gif-output-size").textContent = "输出尺寸 " + sizeLabel(project.width * factor, project.height * factor) + " 像素";
+}
+
+gifSettingsForm.addEventListener("change", updateGifSettings);
+gifSettingsForm.addEventListener("reset", () => queueMicrotask(updateGifSettings));
+byId("gif-settings-cancel").addEventListener("click", () => gifSettingsDialog.close());
+exportGifButton.addEventListener("click", () => {
   if (exportGifButton.disabled) return;
+  updateGifSettings();
+  gifSettingsDialog.showModal();
+});
+
+gifSettingsForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (exportGifButton.disabled) return;
+  const { fps, loop, playCount, scale } = gifSettingsForm.elements;
+  const factor = Number(scale.value);
+  const repeatCount = loop.value === "infinite" ? 0 : loop.value === "once" ? null : playCount.valueAsNumber - 1;
   const snapshot = structuredClone(project);
-  const duration = Math.ceil((snapshot.duration ?? defaultLoopDuration) / 20) * 20;
-  const times = gifFrameTimes(snapshot, duration);
+  const width = snapshot.width * factor;
+  const height = snapshot.height * factor;
+  const duration = Math.ceil(projectLoopDuration(snapshot) / 20) * 20;
+  const times = gifFrameTimes(snapshot, duration, Number(fps.value));
   const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  const encoder = new LoopGifEncoder(snapshot.width, snapshot.height);
+  const scaledCanvas = factor === 1 ? canvas : document.createElement("canvas");
+  scaledCanvas.width = width;
+  scaledCanvas.height = height;
+  const context = scaledCanvas.getContext("2d", { willReadFrequently: true });
+  context.imageSmoothingEnabled = false;
+  const encoder = new LoopGifEncoder(width, height, repeatCount);
   let previousKey;
   let previousTime;
   let lastYield = performance.now();
 
   exportGifButton.disabled = true;
   gifProgress.value = 0;
+  gifSettingsDialog.close();
   gifDialog.showModal();
   try {
     for (const time of times) {
@@ -1012,7 +1058,8 @@ exportGifButton.addEventListener("click", async () => {
       const key = frameLayerKey(visibleLayers, time);
       if (time === duration || key !== previousKey) {
         if (previousTime !== undefined) {
-          const rgba = context.getImageData(0, 0, snapshot.width, snapshot.height).data;
+          if (factor !== 1) context.drawImage(canvas, 0, 0, width, height);
+          const rgba = context.getImageData(0, 0, width, height).data;
           encoder.addFrame(rgba, (time - previousTime) / 10);
         }
         if (time === duration) break;
@@ -1026,7 +1073,7 @@ exportGifButton.addEventListener("click", async () => {
         lastYield = performance.now();
       }
     }
-    downloadBlob(encoder.finish(), projectFilename("gif", snapshot));
+    downloadBlob(encoder.finish(), projectFilename("gif", { title: snapshot.title, width, height }));
   } catch (error) {
     console.error(error);
     gifDialog.close();
@@ -1057,15 +1104,16 @@ new ResizeObserver(renderBoard).observe(area);
 window.addEventListener("resize", renderPreview);
 
 function loopDuration() {
-  return project.duration ?? defaultLoopDuration;
+  return projectLoopDuration(project);
 }
 
 function isLayerOnFrame(layer, time = playhead) {
   return layer.visible && (!layer.timing ||
-    (time >= layer.timing.start && time < layer.timing.end));
+    (time >= layer.timing.start && time < layerEnd(layer)));
 }
 
 function updatePlaybackControls() {
+  updateTrackHead();
   const playing = playbackRequest !== null;
   for (const button of document.querySelectorAll("[data-play]")) {
     button.textContent = playing ? "暂停" : "播放";
@@ -1132,11 +1180,21 @@ for (const seek of document.querySelectorAll("[data-seek]")) {
   });
 }
 
+byId("loop-mode").addEventListener("change", (event) => {
+  const automatic = event.target.value === "auto";
+  if (automatic === Boolean(project.autoDuration)) return;
+  remember();
+  project.duration = loopDuration();
+  if (automatic) project.autoDuration = true;
+  else delete project.autoDuration;
+  render();
+});
+
 byId("loop-duration").addEventListener("change", (event) => {
   const input = event.target;
   const duration = Math.round(input.valueAsNumber * 1000);
   const error = byId("loop-error");
-  const conflicting = project.layers.find((layer) => layer.timing?.end > duration);
+  const conflicting = project.layers.find((layer) => layerEnd(layer) > duration);
   if (!input.validity.valid || conflicting) {
     error.textContent = conflicting
       ? `请先缩短「${conflicting.name}」的显示时段。`
@@ -1152,37 +1210,239 @@ byId("loop-duration").addEventListener("change", (event) => {
   render();
 });
 
+function layerRange(layer) {
+  return { ...layer.timing, start: layer.timing?.start ?? 0, end: layerEnd(layer) ?? loopDuration() };
+}
+
+function timingFields(layer) {
+  const { start, end, mode } = layerRange(layer);
+  const locked = mode === "once" ? "readonly" : "";
+  return `<div class="split-fields">
+    <label class="field">开始（秒）<input name="timingStart" type="number" min="0" step="0.001" value="${start / 1000}" required></label>
+    <label class="field">结束（秒）<input name="timingEnd" type="number" min="0.001" step="0.001" value="${end / 1000}" ${locked} required></label>
+  </div>
+  <label class="field">时长（秒）<input name="timingLength" type="number" min="0.001" step="0.001" value="${(end - start) / 1000}" ${locked} required></label>
+  <p class="timing-error" role="status" hidden></p>`;
+}
+
+// 连续输入文字时只刷新派生字段，保留输入焦点和光标。
+function syncOnceTiming(layer) {
+  if (layer.timing?.mode !== "once") return;
+  const { start, end } = layerRange(layer);
+  if (!project.autoDuration) project.duration = loopDuration();
+  properties.elements.timingEnd.value = end / 1000;
+  properties.elements.timingLength.value = (end - start) / 1000;
+  playhead = Math.min(playhead, loopDuration() - 1);
+  byId("loop-duration").value = loopDuration() / 1000;
+  updatePlaybackControls();
+  renderTracks();
+}
+
 function changeLayerTiming(input, layer) {
+  const { start, end, mode } = layerRange(layer);
+  let next;
   if (input.name === "timingMode") {
-    const timed = input.value === "timed";
-    if (timed === Boolean(layer.timing)) return;
-    remember();
-    if (timed) {
-      project.duration = loopDuration();
-      layer.timing = { start: 0, end: project.duration };
-    } else {
-      delete layer.timing;
+    const current = layer.timing ? mode ?? "timed" : "always";
+    if (input.value === current) return;
+    if (input.value === "once" && layer.scroll) next = { mode: "once", start };
+    if (input.value === "timed") next = { start, end };
+  } else {
+    if (input.readOnly) return;
+    const value = Math.round(input.valueAsNumber * 1000);
+    const length = end - start;
+    const old = { timingStart: start, timingEnd: end, timingLength: length }[input.name];
+    if (value === old) {
+      properties.querySelector(".timing-error").hidden = true;
+      return;
     }
-    render();
-    properties.elements.timingMode.focus();
-    return;
+    next = { start, end };
+    if (input.name === "timingStart") {
+      next.start = value;
+      next.end = value + length;
+    } else {
+      next.end = input.name === "timingLength" ? start + value : value;
+    }
+    if (!input.validity.valid || next.end > maxLoopDuration || next.end <= next.start) {
+      input.value = old / 1000;
+      const error = properties.querySelector(".timing-error");
+      error.textContent = "结束须晚于开始且不超过 600 秒，最多三位小数。";
+      error.hidden = false;
+      return;
+    }
+    if (mode === "once") next = { mode, start: next.start };
   }
-  const key = input.name === "timingStart" ? "start" : "end";
-  const next = { ...layer.timing, [key]: Math.round(input.valueAsNumber * 1000) };
-  const error = properties.querySelector(".timing-error");
-  if (!input.validity.valid || next.start >= next.end) {
-    input.value = layer.timing[key] / 1000;
-    error.textContent = "请输入循环范围内的时间，结束须晚于开始，最多三位小数。";
-    error.hidden = false;
-    return;
-  }
-  error.hidden = true;
-  if (layer.timing[key] === next[key]) return;
   remember();
-  layer.timing = next;
-  renderNativeFrame();
+  project.duration = loopDuration();
+  if (next) layer.timing = next;
+  else delete layer.timing;
+  render();
+}
+
+// 时间线只保存拖动草稿。工程和历史在松开指针时统一更新。
+const tracks = byId("tracks");
+const trackStatus = byId("track-status");
+let trackDrag = null;
+
+function trackPercent(time) {
+  return (100 * time / loopDuration()) + "%";
+}
+
+function updateTrackHead() {
+  tracks.style.setProperty("--head", trackPercent(playhead));
+}
+
+function positionBar(bar, { start, end }) {
+  bar.style.left = trackPercent(start);
+  bar.style.width = trackPercent(end - start);
+  const label = (start / 1000).toFixed(3) + " – " + (end / 1000).toFixed(3) +
+    " 秒 · 时长 " + ((end - start) / 1000).toFixed(3) + " 秒";
+  bar.title = label;
+  return label;
+}
+
+function trackTicks(duration) {
+  const divisions = duration < 4 ? 1 : 4;
+  return Array.from({ length: divisions + 1 }, (_, index) => Math.round(duration * index / divisions));
+}
+
+function renderTracks() {
+  const duration = loopDuration();
+  const marks = trackTicks(duration).map(time => "<span>" + time / 1000 + "</span>").join("");
+  tracks.innerHTML = `<div class="track-row track-header"><span>时间（秒）</span>
+    <div class="track-lane scale">${marks}<i class="head-grip"></i></div></div>` +
+    project.layers.map(layer => `<div class="track-row" data-track="${layer.id}">
+      <button type="button" class="track-name" aria-pressed="${project.selected === layer.id}"
+        title="${escapeHtml(layer.name)}">${escapeHtml(layer.name)}</button>
+      <div class="track-lane"><div class="time-bar${layer.visible ? "" : " muted"}">
+        <i data-edge="start"></i><i data-edge="end"></i></div></div></div>`).join("");
+  tracks.querySelectorAll(".time-bar").forEach((bar, index) => {
+    const layer = project.layers[index];
+    bar.classList.toggle("once", layer.timing?.mode === "once");
+    positionBar(bar, layerRange(layer));
+  });
+  updateTrackHead();
+}
+
+function selectTrack(id) {
+  project.selected = id;
+  renderLayers();
+  renderProperties();
   renderBoard();
 }
 
+tracks.addEventListener("click", event => {
+  if (!event.target.matches(".track-name")) return;
+  const id = Number(event.target.closest("[data-track]").dataset.track);
+  selectTrack(id);
+  tracks.querySelector(`[data-track="${id}"] button`).focus({ preventScroll: true });
+});
+
+tracks.addEventListener("pointerdown", event => {
+  const lane = event.target.closest(".track-lane");
+  if (!lane || !event.isPrimary || event.button !== 0 || trackDrag) return;
+  event.preventDefault();
+  pauseAnimation();
+  const bounds = lane.getBoundingClientRect();
+  const bar = event.target.closest(".time-bar");
+  const edge = event.target.dataset.edge;
+  const id = Number(lane.parentElement.dataset.track);
+  tracks.setPointerCapture(event.pointerId);
+  trackDrag = { pointer: event.pointerId, origin: event.clientX, bounds, duration: loopDuration() };
+  if (!bar) {
+    moveTrack(event);
+    return;
+  }
+  const narrow = bar.offsetWidth < 28;
+  selectTrack(id);
+  const layer = selectedLayer();
+  trackDrag.original = layerRange(layer);
+  trackDrag.edge = narrow || layer.timing?.mode === "once" ? undefined : edge;
+  trackDrag.layer = layer;
+  trackDrag.bar = tracks.querySelector(`[data-track="${id}"] .time-bar`);
+  moveTrack(event);
+});
+
+// 按屏幕像素定义吸附范围，缩放或更换时长后手感保持一致。
+function snapTrackOffset(draft, offset, anchors, min, max, event) {
+  if (!byId("track-snap").checked || event.altKey) return offset;
+  const targets = trackTicks(draft.duration);
+  if (draft.layer) targets.push(playhead);
+  for (const layer of project.layers) {
+    if (layer !== draft.layer && layer.timing) targets.push(layer.timing.start, layerEnd(layer));
+  }
+  let best = offset;
+  let distance = 8 * draft.duration / draft.bounds.width;
+  for (const anchor of anchors) {
+    for (const target of targets) {
+      const candidate = target - anchor;
+      const gap = Math.abs(candidate - offset);
+      if (candidate >= min && candidate <= max && gap < distance) {
+        best = candidate;
+        distance = gap;
+      }
+    }
+  }
+  return best;
+}
+
+function moveTrack(event) {
+  const draft = trackDrag;
+  if (draft?.pointer !== event.pointerId) return;
+  const duration = draft.duration;
+  const msPerPixel = duration / draft.bounds.width;
+  if (!draft.layer) {
+    const time = Math.round((event.clientX - draft.bounds.left) * msPerPixel);
+    showFrameAt(clamp(snapTrackOffset(draft, time, [0], 0, duration, event), 0, duration - 1));
+    return;
+  }
+  const delta = Math.round((event.clientX - draft.origin) * msPerPixel);
+  let { start, end } = draft.original;
+  if (event.clientX !== draft.origin) {
+    if (draft.edge === "start") {
+      start += clamp(snapTrackOffset(draft, delta, [start], -start, end - start - 1, event), -start, end - start - 1);
+    } else if (draft.edge === "end") {
+      end += clamp(snapTrackOffset(draft, delta, [end], start + 1 - end, duration - end, event), start + 1 - end, duration - end);
+    } else {
+      // 单次播放允许向右推迟起点，松手后再扩展时间轴，拖动期间保持比例稳定。
+      const limit = draft.layer.timing?.mode === "once" ? maxLoopDuration : duration;
+      const shift = clamp(snapTrackOffset(draft, delta, [start, end], -start, limit - end, event), -start, limit - end);
+      start += shift;
+      end += shift;
+    }
+  }
+  draft.next = { start, end };
+  trackStatus.textContent = positionBar(draft.bar, draft.next);
+}
+
+function finishTrack(event) {
+  const draft = trackDrag;
+  if (!draft || (event.pointerId !== undefined && draft.pointer !== event.pointerId)) return;
+  if (event.type === "pointerup") moveTrack(event);
+  trackDrag = null;
+  trackStatus.textContent = "";
+  if (tracks.hasPointerCapture(draft.pointer)) tracks.releasePointerCapture(draft.pointer);
+  if (!draft.layer) return;
+  const { original, next, layer } = draft;
+  if (event.type === "pointerup" && layer === selectedLayer() &&
+      (original.start !== next.start || original.end !== next.end)) {
+    remember();
+    project.duration = loopDuration();
+    layer.timing = original.mode === "once" ? { mode: "once", start: next.start } : next;
+    render();
+  } else {
+    renderTracks();
+  }
+}
+
+tracks.addEventListener("pointermove", moveTrack);
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  tracks.addEventListener(type, finishTrack);
+}
+document.addEventListener("keydown", event => {
+  if (trackDrag && event.key === "Escape") finishTrack(event);
+});
+window.addEventListener("blur", finishTrack);
+
+if (window.matchMedia("(max-width: 800px)").matches) tracks.parentElement.open = false;
 render();
 void refreshProjectTemplateDirectory(false);
