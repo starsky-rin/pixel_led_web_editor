@@ -50,7 +50,7 @@
       <span class="brand-icon" aria-hidden="true"></span>
       <span>点阵编辑器</span>
     </div>
-    <span class="version">v0.2</span>
+    <span class="version">v0.3</span>
     <div class="masthead-actions">
       <button class="button" id="open-project" type="button">打开工程</button>
       <button class="button" id="save-project" type="button">保存工程</button>
@@ -124,6 +124,15 @@
           </div>
         </div>
       </div>
+      <section class="timeline" aria-label="动画时间轴">
+        <div class="playback-controls" role="group" aria-label="动画播放">
+          <button class="button" type="button" data-play>播放</button>
+          <input type="range" data-seek min="0" max="3999" step="1" value="0" aria-label="播放位置">
+          <span class="playback-time"><span data-playhead>0.000</span> 秒</span>
+        </div>
+        <label class="loop-length">循环时长 <input id="loop-duration" type="number" min="0.001" max="600" step="0.001" value="4" required> 秒</label>
+        <p id="loop-error" class="timing-error" role="status" hidden></p>
+      </section>
       <div class="studio-footer">
         <span class="canvas-size" id="canvas-size">64 × 20 px</span>
         <div class="zoom-tools" role="group" aria-label="画布缩放">
@@ -177,6 +186,11 @@
           <label class="field">目标高度<input id="preview-height" type="number" min="1" max="256" required></label>
         </div>
       </div>
+      <div class="playback-controls" role="group" aria-label="动画播放">
+          <button class="button" type="button" data-play>播放</button>
+          <input type="range" data-seek min="0" max="3999" step="1" value="0" aria-label="播放位置">
+          <span class="playback-time"><span data-playhead>0.000</span> 秒</span>
+        </div>
       <div class="device-preview"><canvas id="preview-display" aria-label="目标屏幕显示效果"></canvas><p id="preview-size-error" role="status" hidden>请输入整数尺寸。宽度 1–512，高度 1–256。</p></div>
     </div>
   </dialog>

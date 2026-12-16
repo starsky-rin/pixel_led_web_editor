@@ -49,7 +49,7 @@ test("拒绝截断文件、其他 JSON 和不支持的版本", () => {
   const file = JSON.parse(serializeProjectFile(project));
   assert.throws(() => parseProjectFile('{"format":'), /JSON/);
   assert.throws(() => parseProjectFile("{}"), /工程文件/);
-  assert.throws(() => parseProjectFile(JSON.stringify({ ...file, version: 2 })), /格式版本/);
+  assert.throws(() => parseProjectFile(JSON.stringify({ ...file, version: 3 })), /格式版本/);
 });
 
 test("拒绝无效尺寸、重复图层编号及超出支持范围的绘制数据", () => {
@@ -64,4 +64,20 @@ test("拒绝无效尺寸、重复图层编号及超出支持范围的绘制数�
   ]) {
     assert.throws(() => parseProjectFile(serializeProjectFile(invalid)), /无效/);
   }
+});
+
+test("动画工程写入版本 2 并恢复循环时长、各层显示时段和滚动设置", () => {
+  const animated = { ...project, duration: 4000,
+    layers: project.layers.map((layer, index) => index === 1
+      ? { ...layer, timing: { start: 2000, end: 4000 }, scroll: { direction: "left", speed: 24 } } : layer) };
+  const json = serializeProjectFile(animated);
+  assert.equal(JSON.parse(json).version, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(parseProjectFile(json))), animated);
+  for (const timing of [{ start: 2, end: 2 }, { start: 0, end: 4001 }, { start: 0.5, end: 3 }]) {
+    const invalid = { ...animated, layers: [{ ...animated.layers[0], timing }] };
+    assert.throws(() => parseProjectFile(serializeProjectFile(invalid)), /显示时段/);
+  }
+  const invalidScroll = { ...animated, layers: [{ ...animated.layers[1], scroll: { direction: "left", speed: 0 } }] };
+  assert.throws(() => parseProjectFile(serializeProjectFile(invalidScroll)), /滚动设置/);
+  assert.throws(() => parseProjectFile(serializeProjectFile({ ...animated, duration: 0 })), /循环时长/);
 });

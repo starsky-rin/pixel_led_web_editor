@@ -1,13 +1,15 @@
 "use strict";
 
 const projectFileFormat = "led-web-editor";
-const projectFileVersion = 1;
+const projectFileVersion = 2;
+const defaultLoopDuration = 4000;
+const maxLoopDuration = 600000;
 const isProjectObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isPixelInteger = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const isProjectColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 
 function serializeProjectFile(project) {
-  return JSON.stringify({ format: projectFileFormat, version: projectFileVersion, project }, null, 2) + "\n";
+  return JSON.stringify({ format: projectFileFormat, version: project.duration === undefined ? 1 : projectFileVersion, project }, null, 2) + "\n";
 }
 
 function parseProjectFile(source) {
@@ -21,7 +23,7 @@ function parseProjectFile(source) {
     throw new Error("请选择本编辑器导出的 JSON 工程文件。");
   }
   // 在这里按文件版本处理旧格式，渲染器和编辑操作使用同一种工程结构。
-  if (file.version !== projectFileVersion) {
+  if (file.version !== 1 && file.version !== projectFileVersion) {
     throw new Error("此编辑器暂不支持该工程文件的格式版本。");
   }
   if (!isProjectObject(file.project)) throw new Error("工程文件缺少工程数据。");
@@ -31,16 +33,40 @@ function parseProjectFile(source) {
     throw new Error("工程的名称、画布尺寸或图层列表无效。");
   }
 
+  const { duration } = file.project;
+  const animated = file.version === projectFileVersion;
+  // 动画时长和图层时段以整数毫秒保存，结束点不包含在显示范围内。
+  if (animated && !isPixelInteger(duration, 1, maxLoopDuration)) {
+    throw new Error("工程的循环时长无效。");
+  }
+
   const seenIds = new Set();
   const validatedLayers = layers.map((layer, index) => {
     const validated = parseProjectLayer(layer);
     if (!validated || seenIds.has(validated.id)) {
       throw new Error(`第 ${index + 1} 个图层的数据无效，或使用了重复的图层编号。`);
     }
+    if (animated && layer.timing !== undefined) {
+      const timing = layer.timing;
+      if (!isProjectObject(timing) || !isPixelInteger(timing.start, 0, duration - 1) ||
+          !isPixelInteger(timing.end, timing.start + 1, duration)) {
+        throw new Error(`第 ${index + 1} 个图层的显示时段无效。`);
+      }
+      validated.timing = { start: timing.start, end: timing.end };
+    }
+    if (animated && layer.scroll !== undefined) {
+      const scroll = layer.scroll;
+      if (validated.type !== "text" || !isProjectObject(scroll) ||
+          !["left", "right"].includes(scroll.direction) || !isPixelInteger(scroll.speed, 1, 120)) {
+        throw new Error(`第 ${index + 1} 个图层的滚动设置无效。`);
+      }
+      validated.scroll = { direction: scroll.direction, speed: scroll.speed };
+    }
     seenIds.add(validated.id);
     return validated;
   });
-  return { title, width, height, layers: validatedLayers, selected: seenIds.has(selected) ? selected : null };
+  return { title, width, height, layers: validatedLayers, selected: seenIds.has(selected) ? selected : null,
+    ...(animated ? { duration } : {}) };
 }
 
 function parseProjectLayer(layer) {

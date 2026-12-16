@@ -12,6 +12,80 @@ const projectTemplates = [
     }
   },
   {
+    "id": "rail-alternate",
+    "keepCanvasSize": false,
+    "project": {
+      "title": "铁路方向幕（中英轮播）",
+      "width": 64,
+      "height": 20,
+      "layers": [
+        {
+          "id": 1,
+          "name": "目的地",
+          "type": "text",
+          "x": 21,
+          "y": 4,
+          "w": 42,
+          "h": 12,
+          "visible": true,
+          "color": "#ffb73e",
+          "text": "新宿",
+          "font": "fusion",
+          "size": 12,
+          "timing": {
+            "start": 0,
+            "end": 2000
+          }
+        },
+        {
+          "id": 2,
+          "name": "英文副标题",
+          "type": "text",
+          "x": 21,
+          "y": 4,
+          "w": 42,
+          "h": 12,
+          "visible": true,
+          "color": "#ffb73e",
+          "text": "Shinjuku",
+          "font": "fusion",
+          "size": 8,
+          "timing": {
+            "start": 2000,
+            "end": 4000
+          }
+        },
+        {
+          "id": 3,
+          "name": "种别文字",
+          "type": "text",
+          "x": 1,
+          "y": 2,
+          "w": 18,
+          "h": 16,
+          "visible": true,
+          "color": "#fff1d6",
+          "text": "快速",
+          "font": "fusion",
+          "size": 8
+        },
+        {
+          "id": 4,
+          "name": "种别底色",
+          "type": "block",
+          "x": 1,
+          "y": 1,
+          "w": 18,
+          "h": 18,
+          "visible": true,
+          "color": "#c83224"
+        }
+      ],
+      "selected": 1,
+      "duration": 4000
+    }
+  },
+  {
     "id": "rail",
     "keepCanvasSize": false,
     "project": {

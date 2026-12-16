@@ -30,6 +30,10 @@ let drag = null;
 let layerDrag = null;
 let brushEnabled = false;
 let stroke = null;
+let playhead = 0;
+let playbackRequest = null;
+let playbackOrigin = 0;
+let renderedLayers = "";
 
 let availableTemplates = projectTemplates;
 let project = structuredClone(availableTemplates.find(({ id }) => id === "rail").project);
@@ -41,6 +45,7 @@ function allocateLayerId() {
 }
 
 function remember() {
+  pauseAnimation();
   history.push(structuredClone(project));
   redoHistory.length = 0;
   updateHistoryButtons();
@@ -53,6 +58,7 @@ function updateHistoryButtons() {
 
 function restore(from, to) {
   if (from.length === 0) return;
+  pauseAnimation();
   to.push(structuredClone(project));
   project = from.pop();
   editingField = null;
@@ -71,10 +77,11 @@ function renderNativeFrame() {
   context.fillStyle = "#000";
   context.fillRect(0, 0, width, height);
   // 列表第一项在最上方，因此先画列表底部的图层。
-  for (const layer of project.layers.toReversed()) {
-    if (!layer.visible) continue;
+  const visibleLayers = project.layers.filter(isLayerOnFrame);
+  renderedLayers = frameLayerKey(visibleLayers);
+  for (const layer of visibleLayers.toReversed()) {
     if (layer.type === "text") {
-      drawPixelText(context, layer);
+      drawPixelText(context, layer, scrollStepsAtPlayhead(layer));
     } else if (layer.type === "pixels") {
       for (const [position, color] of Object.entries(layer.pixels)) {
         const [x, y] = position.split(",").map(Number);
@@ -161,7 +168,7 @@ function renderBoard() {
 
   const { context, stepX, stepY } = drawView(display, nativeFrame, screenWidth, screenHeight, view, grid);
   const selected = selectedLayer();
-  if (selected?.visible && (grid || drag || (brushEnabled && selected.type === "pixels") || display.matches(":focus-visible"))) {
+  if (selected && isLayerOnFrame(selected) && (grid || drag || (brushEnabled && selected.type === "pixels") || display.matches(":focus-visible"))) {
     context.strokeStyle = "#e6d6b688";
     context.setLineDash([4, 3]);
     context.strokeRect(selected.x * stepX, selected.y * stepY, selected.w * stepX, selected.h * stepY);
@@ -222,6 +229,24 @@ function renderProperties() {
           `<option value="${size}" ${layer.size === size ? "selected" : ""}>${size} px</option>`).join("")}</select></label>` : ""}
       </div>
     </section>` : ""}
+    ${isText ? `<section class="inspector-section"><h3>文字滚动</h3>
+      <label class="field">方向<select name="scrollDirection">
+        <option value="none" ${!layer.scroll ? "selected" : ""}>静止</option>
+        <option value="left" ${layer.scroll?.direction === "left" ? "selected" : ""}>向左</option>
+        <option value="right" ${layer.scroll?.direction === "right" ? "selected" : ""}>向右</option>
+      </select></label>
+      ${layer.scroll ? numberField("速度（像素/秒）", "scrollSpeed", layer.scroll.speed, 1, 120) : ""}
+    </section>` : ""}
+    <section class="inspector-section"><h3>显示时段</h3>
+      <label class="field timing-mode">显示方式<select name="timingMode">
+        <option value="always" ${!layer.timing ? "selected" : ""}>整个循环</option>
+        <option value="timed" ${layer.timing ? "selected" : ""}>指定时段</option>
+      </select></label>
+      ${layer.timing ? `<div class="split-fields">
+        <label class="field">开始（秒）<input name="timingStart" type="number" min="0" max="${(loopDuration() - 1) / 1000}" step="0.001" value="${layer.timing.start / 1000}" required></label>
+        <label class="field">结束（秒）<input name="timingEnd" type="number" min="0.001" max="${loopDuration() / 1000}" step="0.001" value="${layer.timing.end / 1000}" required></label>
+      </div><p class="timing-error" role="status" hidden></p>` : ""}
+    </section>
     <div class="layer-actions">
       <button class="icon-button" type="button" data-move="-1" title="上移图层" aria-label="上移图层" ${index === 0 ? "disabled" : ""}>${icon("up")}</button>
       <button class="icon-button" type="button" data-move="1" title="下移图层" aria-label="下移图层" ${index === project.layers.length - 1 ? "disabled" : ""}>${icon("chevron")}</button>
@@ -253,6 +278,10 @@ titleInput.addEventListener("blur", () => {
 });
 
 function render() {
+  playhead = Math.min(playhead, loopDuration() - 1);
+  byId("loop-duration").value = loopDuration() / 1000;
+  byId("loop-error").hidden = true;
+  updatePlaybackControls();
   renderTitle();
   byId("project-size").textContent = sizeLabel(project.width, project.height);
   byId("canvas-size").textContent = `${sizeLabel(project.width, project.height)} px`;
@@ -268,6 +297,34 @@ function render() {
 function changeProperty(input) {
   const layer = selectedLayer();
   if (!layer) return;
+  if (input.name === "scrollDirection") {
+    const direction = input.value;
+    if (direction === (layer.scroll?.direction ?? "none")) return;
+    remember();
+    if (direction === "none") {
+      delete layer.scroll;
+    } else {
+      project.duration = loopDuration();
+      layer.scroll = { direction, speed: layer.scroll?.speed ?? 24 };
+    }
+    render();
+    properties.elements.scrollDirection.focus();
+    return;
+  }
+  if (input.name === "scrollSpeed") {
+    const speed = Number.isFinite(input.valueAsNumber) ? clamp(Math.round(input.valueAsNumber), 1, 120) : layer.scroll.speed;
+    input.value = speed;
+    if (speed === layer.scroll.speed) return;
+    remember();
+    layer.scroll.speed = speed;
+    renderNativeFrame();
+    renderBoard();
+    return;
+  }
+  if (input.name === "timingMode" || input.name === "timingStart" || input.name === "timingEnd") {
+    changeLayerTiming(input, layer);
+    return;
+  }
   if (input instanceof HTMLSelectElement) {
     const value = input.name === "size" ? Number(input.value) : input.value;
     if (layer[input.name] === value) return;
@@ -501,10 +558,12 @@ byId("brush-toggle").addEventListener("click", (event) => {
 
 display.addEventListener("pointerdown", (event) => {
   if (!event.isPrimary || event.button !== 0) return;
+  pauseAnimation();
   const point = canvasPoint(event);
   if (brushEnabled) {
     let layer = selectedLayer();
-    const createLayer = layer?.type !== "pixels" || !layer.visible;
+    // 时段外的像素图层与手动隐藏的图层一样，另起可见图层承接笔迹。
+    const createLayer = layer?.type !== "pixels" || !isLayerOnFrame(layer);
     if (createLayer) {
       remember();
       layer = insertPixelLayer();
@@ -516,8 +575,8 @@ display.addEventListener("pointerdown", (event) => {
     paintTo(point);
     return;
   }
-  const layer = project.layers.find(({ visible, x, y, w, h, type, pixels }) => {
-    if (!visible || point.x < x || point.y < y || point.x >= x + w || point.y >= y + h) return false;
+  const layer = project.layers.find(({ visible, timing, x, y, w, h, type, pixels }) => {
+    if (!isLayerOnFrame({ visible, timing }) || point.x < x || point.y < y || point.x >= x + w || point.y >= y + h) return false;
     // 像素图层只有落笔的位置可命中，透明处继续检查下方图层。
     return type !== "pixels" || Object.hasOwn(pixels, `${Math.floor(point.x) - x},${Math.floor(point.y) - y}`);
   });
@@ -586,7 +645,7 @@ const nudgeDirections = {
 display.addEventListener("keydown", (event) => {
   const direction = nudgeDirections[event.key];
   const layer = selectedLayer();
-  if (!direction || !layer?.visible || drag || stroke || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!direction || !layer || !isLayerOnFrame(layer) || drag || stroke || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   const [dx, dy] = direction;
   const { x, y } = layerPosition(layer.x + dx, layer.y + dy);
@@ -696,6 +755,7 @@ templateOptions.addEventListener("click", (event) => {
   const { width, height } = project;
   remember();
   project = structuredClone(template.project);
+  playhead = 0;
   if (template.keepCanvasSize) Object.assign(project, { width, height });
   zoom = 1;
   templateDialog.close();
@@ -720,6 +780,7 @@ async function refreshProjectTemplateDirectory(reportResult) {
     if (reportResult) {
       templateRefreshStatus.textContent = `已刷新 ${availableTemplates.length} 个模板。`;
     } else if (!history.length && !redoHistory.length && !drag && !stroke &&
+        playbackRequest === null && playhead === 0 &&
         !document.activeElement.matches("input, select, textarea") &&
         JSON.stringify(project) === initialProject) {
       // 首次加载采用目录里的默认模板。请求期间的编辑和手动刷新保留当前工程。
@@ -888,12 +949,14 @@ projectFileInput.addEventListener("change", async () => {
   // 校验全部通过后才替换工程，原来的工程可通过一次撤销恢复。
   remember();
   project = loadedProject;
+  playhead = 0;
   drag = stroke = layerDrag = editingField = null;
   zoom = 1;
   render();
 });
 
 byId("export-png").addEventListener("click", () => {
+  pauseAnimation();
   const filename = projectFilename("png");
   // 工程像素帧包含已合成的可见图层。编辑辅助线和目标屏适配绘制在其他画布上。
   nativeFrame.toBlob((blob) => {
@@ -922,5 +985,134 @@ previewHeight.addEventListener("input", renderPreview);
 byId("preview-fit").addEventListener("change", renderPreview);
 new ResizeObserver(renderBoard).observe(area);
 window.addEventListener("resize", renderPreview);
+
+function loopDuration() {
+  return project.duration ?? defaultLoopDuration;
+}
+
+function isLayerOnFrame(layer) {
+  return layer.visible && (!layer.timing ||
+    (playhead >= layer.timing.start && playhead < layer.timing.end));
+}
+
+function updatePlaybackControls() {
+  const playing = playbackRequest !== null;
+  for (const button of document.querySelectorAll("[data-play]")) {
+    button.textContent = playing ? "暂停" : "播放";
+  }
+  for (const seek of document.querySelectorAll("[data-seek]")) {
+    seek.max = loopDuration() - 1;
+    seek.value = playhead;
+    seek.setAttribute("aria-valuetext", (playhead / 1000).toFixed(3) + " 秒");
+  }
+  for (const label of document.querySelectorAll("[data-playhead]")) {
+    label.textContent = (playhead / 1000).toFixed(3);
+  }
+}
+
+function scrollStepsAtPlayhead(layer) {
+  if (!layer.scroll) return 0;
+  // 每次进入显示时段时从窗口边缘起滚。定位和播放使用同一整数像素位置。
+  const elapsed = playhead - (layer.timing?.start ?? 0);
+  return Math.floor(elapsed * layer.scroll.speed / 1000);
+}
+
+function frameLayerKey(visibleLayers) {
+  return visibleLayers.map((layer) => layer.id + ":" + scrollStepsAtPlayhead(layer)).join(",");
+}
+
+function showFrameAt(time) {
+  playhead = time;
+  updatePlaybackControls();
+  // 显隐和滚动像素位置都没变化时沿用上一帧。
+  if (frameLayerKey(project.layers.filter(isLayerOnFrame)) === renderedLayers) return;
+  renderNativeFrame();
+  renderBoard();
+  renderPreview();
+}
+
+function advancePlayback(now) {
+  playbackRequest = requestAnimationFrame(advancePlayback);
+  // 使用单调时钟计算位置，后台标签页停帧也不会累积时序误差。
+  showFrameAt(Math.floor(Math.max(0, now - playbackOrigin)) % loopDuration());
+}
+
+function pauseAnimation() {
+  if (playbackRequest === null) return;
+  cancelAnimationFrame(playbackRequest);
+  playbackRequest = null;
+  updatePlaybackControls();
+}
+
+for (const button of document.querySelectorAll("[data-play]")) {
+  button.addEventListener("click", () => {
+    if (playbackRequest !== null) {
+      pauseAnimation();
+      return;
+    }
+    playbackOrigin = performance.now() - playhead;
+    playbackRequest = requestAnimationFrame(advancePlayback);
+    updatePlaybackControls();
+  });
+}
+for (const seek of document.querySelectorAll("[data-seek]")) {
+  seek.addEventListener("input", () => {
+    pauseAnimation();
+    showFrameAt(seek.valueAsNumber);
+  });
+}
+
+byId("loop-duration").addEventListener("change", (event) => {
+  const input = event.target;
+  const duration = Math.round(input.valueAsNumber * 1000);
+  const error = byId("loop-error");
+  const conflicting = project.layers.find((layer) => layer.timing?.end > duration);
+  if (!input.validity.valid || conflicting) {
+    error.textContent = conflicting
+      ? `请先缩短「${conflicting.name}」的显示时段。`
+      : "请输入 0.001–600 秒，最多三位小数。";
+    error.hidden = false;
+    input.value = loopDuration() / 1000;
+    return;
+  }
+  error.hidden = true;
+  if (duration === loopDuration()) return;
+  remember();
+  project.duration = duration;
+  render();
+});
+
+function changeLayerTiming(input, layer) {
+  if (input.name === "timingMode") {
+    const timed = input.value === "timed";
+    if (timed === Boolean(layer.timing)) return;
+    remember();
+    if (timed) {
+      project.duration = loopDuration();
+      layer.timing = { start: 0, end: project.duration };
+    } else {
+      delete layer.timing;
+    }
+    render();
+    properties.elements.timingMode.focus();
+    return;
+  }
+  const key = input.name === "timingStart" ? "start" : "end";
+  const next = { ...layer.timing, [key]: Math.round(input.valueAsNumber * 1000) };
+  const error = properties.querySelector(".timing-error");
+  if (!input.validity.valid || next.start >= next.end) {
+    input.value = layer.timing[key] / 1000;
+    error.textContent = "请输入循环范围内的时间，结束须晚于开始，最多三位小数。";
+    error.hidden = false;
+    return;
+  }
+  error.hidden = true;
+  if (layer.timing[key] === next[key]) return;
+  remember();
+  layer.timing = next;
+  renderNativeFrame();
+  renderBoard();
+}
+
 render();
 void refreshProjectTemplateDirectory(false);

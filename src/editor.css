@@ -160,6 +160,17 @@ h3 { font-size: 12px; font-weight: 700; }
 .studio { min-width: 0; min-height: 520px; display: flex; flex-direction: column; background: #232729; color: #e4e7e5; }
 .studio-toolbar, .studio-footer { display: flex; flex: 0 0 53px; align-items: center; justify-content: space-between; gap: 8px; padding-inline: 18px; background: #232729; }
 .studio-toolbar { border-bottom: 1px solid #383d3e; }
+.timeline { padding: 10px 18px; border-top: 1px solid #383d3e; }
+.playback-controls { display: flex; align-items: center; gap: 10px; }
+.playback-controls input { flex: 1; min-width: 0; accent-color: #e6a02f; }
+.playback-controls .button { min-height: 30px; min-width: 58px; }
+.studio .playback-controls .button { background: #191c1d; border-color: #414646; }
+.playback-time { font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 8ch; }
+.loop-length { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; }
+.loop-length input { width: 7em; }
+.timing-mode { margin-bottom: 8px; }
+.timing-error { margin-top: 5px; color: #a03527; }
+.timeline .timing-error { color: #ffbc99; }
 .studio-footer { border-top: 1px solid #383d3e; }
 .drawing-tools, .view-tools, .zoom-tools { display: flex; align-items: center; gap: 8px; }
 .studio .brush-toggle { min-height: 32px; background: #191c1d; border-color: #414646; color: #e4e7e5; }
@@ -239,6 +250,10 @@ dialog::backdrop { background: #171b1db0; }
 .device-preview canvas:not([hidden]) { display: block; max-width: 100%; }
 #preview-size-error { color: #fff; text-align: center; }
 
+/* 右栏内容变化时保持桌面画布尺寸，拖动和画笔期间坐标保持一致。 */
+@media (min-width: 801px) {
+  .inspector { contain: size; overflow-y: auto; }
+}
 @media (min-width: 1500px) {
   .workspace { grid-template-columns: 240px minmax(0, 1fr) 292px; }
 }
