@@ -31,6 +31,14 @@ test("保存并打开工程会恢复图层次序、属性和已裁切的笔迹",
   assert.deepEqual(JSON.parse(JSON.stringify(restored)), project);
 });
 
+test("工程标题保留中文和文件名特殊字符，拒绝空白标题", () => {
+  const title = "快速｜新宿 / Shinjuku";
+  assert.equal(parseProjectFile(serializeProjectFile({ ...project, title })).title, title);
+  for (const invalid of ["", "   ", "　"]) {
+    assert.throws(() => parseProjectFile(serializeProjectFile({ ...project, title: invalid })), /名称/);
+  }
+});
+
 test("可以打开没有图层的空白工程", () => {
   const blank = { ...project, layers: [], selected: null };
   const restored = parseProjectFile(serializeProjectFile(blank));

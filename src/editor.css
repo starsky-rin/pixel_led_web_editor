@@ -52,7 +52,13 @@ h3 { font-size: 12px; font-weight: 700; }
 .project-header { justify-content: space-between; gap: 12px; min-height: 58px; padding-block: 8px; }
 .project-title, .project-tools, .history-tools { display: flex; align-items: center; gap: 12px; }
 .project-title { min-width: 0; }
-.project-title h1 { font-size: 25px; letter-spacing: -.045em; line-height: 1.25; overflow-wrap: anywhere; }
+#project-title {
+  min-width: 1em; field-sizing: content; max-width: 24em; border: 0; border-radius: 4px;
+  padding: 2px 4px; margin-left: -4px; background: transparent; color: inherit;
+  font-size: 25px; font-weight: 700; letter-spacing: -.045em; line-height: 1.25; text-overflow: ellipsis;
+}
+#project-title:hover, #project-title:focus { background: #f5f5f2; }
+#project-title:focus { text-overflow: clip; }
 .size-badge { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; white-space: nowrap; font: 11px ui-monospace, monospace; padding: 4px 7px; background: #f5f5f2; border: 1px solid var(--border); border-radius: 5px; color: #535958; }
 .size-badge:hover { background: #edede8; }
 .size-badge .icon { width: 13px; height: 13px; }
@@ -226,6 +232,7 @@ dialog::backdrop { background: #171b1db0; }
 .dialog-heading { border-bottom: 1px solid var(--border); }
 .dialog-footer { border-top: 1px solid var(--border); justify-content: end; }
 .dialog-body { display: grid; gap: 14px; padding: 16px; }
+.template-options .button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .template-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .preview-dialog { width: min(800px, calc(100% - 28px)); }
 .device-preview { min-height: 180px; display: grid; place-items: center; background: #171a1b; padding: 20px; border-radius: 8px; }
@@ -255,7 +262,7 @@ dialog::backdrop { background: #171b1db0; }
   .masthead-actions .button { padding-inline: 7px; }
   #open-preview .icon { display: none; }
   .project-title, .project-tools { gap: 6px; }
-  .project-title h1 { font-size: 19px; }
+  #project-title { font-size: 19px; }
   .history-tools .icon-button { width: 23px; }
   .canvas-area { padding-inline: 34px 20px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }

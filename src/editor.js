@@ -229,9 +229,31 @@ function renderProperties() {
     </div>`;
 }
 
+const titleInput = byId("project-title");
+function renderTitle() {
+  titleInput.value = project.title;
+  document.title = "点阵编辑器 · " + project.title;
+}
+
+titleInput.addEventListener("focus", () => titleInput.select());
+titleInput.addEventListener("keydown", (event) => {
+  if (event.isComposing || !["Enter", "Escape"].includes(event.key)) return;
+  event.preventDefault();
+  if (event.key === "Escape") titleInput.value = project.title;
+  titleInput.blur();
+});
+titleInput.addEventListener("blur", () => {
+  // 失焦时一次提交，点击保存或导出也会先使用新标题。空标题无法通过工程校验。
+  const title = titleInput.value.trim();
+  if (title && title !== project.title) {
+    remember();
+    project.title = title;
+  }
+  renderTitle();
+});
+
 function render() {
-  byId("project-title").textContent = project.title;
-  byId("template-label").textContent = project.title;
+  renderTitle();
   byId("project-size").textContent = sizeLabel(project.width, project.height);
   byId("canvas-size").textContent = `${sizeLabel(project.width, project.height)} px`;
   updateRuler(byId("ruler-x"), project.width);
