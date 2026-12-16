@@ -1,0 +1,116 @@
+{
+  "format": "led-web-editor",
+  "version": 2,
+  "project": {
+    "title": "CRH2A动态水牌",
+    "width": 64,
+    "height": 20,
+    "layers": [
+      {
+        "id": 9,
+        "name": "车次号EN",
+        "type": "text",
+        "x": 0,
+        "y": 9,
+        "w": 64,
+        "h": 12,
+        "visible": true,
+        "color": "#ffb73e",
+        "text": "Ｄ３０６０",
+        "font": "wqy",
+        "size": 12,
+        "timing": {
+          "mode": "once",
+          "start": 22300
+        },
+        "scroll": {
+          "direction": "left",
+          "speed": 30
+        }
+      },
+      {
+        "id": 8,
+        "name": "车次号CN",
+        "type": "text",
+        "x": 0,
+        "y": 9,
+        "w": 64,
+        "h": 12,
+        "visible": true,
+        "color": "#ffb73e",
+        "text": "动车组3060",
+        "font": "wqy",
+        "size": 12,
+        "timing": {
+          "mode": "once",
+          "start": 18200
+        },
+        "scroll": {
+          "direction": "left",
+          "speed": 30
+        }
+      },
+      {
+        "id": 7,
+        "name": "起终点EN",
+        "type": "text",
+        "x": -1,
+        "y": 9,
+        "w": 64,
+        "h": 12,
+        "visible": true,
+        "color": "#ffb73e",
+        "text": "Ｓｈａｎｇｈａｉｈｏｎｇｑｉａｏ－Ｓｈａｎｇｈａｉｎａｎ",
+        "font": "fusion",
+        "size": 12,
+        "timing": {
+          "mode": "once",
+          "start": 5100
+        },
+        "scroll": {
+          "direction": "left",
+          "speed": 30
+        }
+      },
+      {
+        "id": 6,
+        "name": "起终点CN",
+        "type": "text",
+        "x": 0,
+        "y": 9,
+        "w": 64,
+        "h": 12,
+        "visible": true,
+        "color": "#ffb73e",
+        "text": "上海虹桥-上海南",
+        "font": "wqy",
+        "size": 12,
+        "timing": {
+          "mode": "once",
+          "start": 0
+        },
+        "scroll": {
+          "direction": "left",
+          "speed": 30
+        }
+      },
+      {
+        "id": 5,
+        "name": "顶部车次号",
+        "type": "text",
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 10,
+        "visible": true,
+        "color": "#ccff33",
+        "text": "D3060",
+        "font": "fusion",
+        "size": 10
+      }
+    ],
+    "selected": 8,
+    "duration": 26267,
+    "autoDuration": true
+  }
+}
