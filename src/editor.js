@@ -13,6 +13,7 @@ const display = byId("display");
 const preview = byId("preview-display");
 const board = byId("board");
 const area = byId("canvas-area");
+const brushColor = byId("brush-color");
 const properties = byId("properties");
 const layers = byId("layers");
 const previewDialog = byId("preview-dialog");
@@ -26,6 +27,8 @@ let grid = false;
 let zoom = 1;
 let editingField = null;
 let drag = null;
+let brushEnabled = false;
+let stroke = null;
 
 function template(kind, width = 64, height = 20) {
   if (kind === "blank") {
@@ -81,6 +84,13 @@ function renderNativeFrame() {
     if (!layer.visible) continue;
     if (layer.type === "text") {
       drawPixelText(context, layer);
+    } else if (layer.type === "pixels") {
+      for (const [position, color] of Object.entries(layer.pixels)) {
+        const [x, y] = position.split(",").map(Number);
+        if (x >= layer.w || y >= layer.h) continue;
+        context.fillStyle = color;
+        context.fillRect(layer.x + x, layer.y + y, 1, 1);
+      }
     } else {
       context.fillStyle = layer.color;
       context.fillRect(layer.x, layer.y, layer.w, layer.h);
@@ -160,7 +170,7 @@ function renderBoard() {
 
   const { context, stepX, stepY } = drawView(display, nativeFrame, screenWidth, screenHeight, view, grid);
   const selected = selectedLayer();
-  if (selected?.visible && (grid || drag || display.matches(":focus-visible"))) {
+  if (selected?.visible && (grid || drag || (brushEnabled && selected.type === "pixels") || display.matches(":focus-visible"))) {
     context.strokeStyle = "#e6d6b688";
     context.setLineDash([4, 3]);
     context.strokeRect(selected.x * stepX, selected.y * stepY, selected.w * stepX, selected.h * stepY);
@@ -172,11 +182,13 @@ function renderBoard() {
 function renderLayers() {
   layers.innerHTML = project.layers.map((layer) => {
     const selected = layer.id === project.selected;
-    const thumbnail = layer.type === "text" ? icon("type") : `<span class="swatch" style="background:${layer.color}"></span>`;
+    const thumbnail = layer.type === "block"
+      ? `<span class="swatch" style="background:${layer.color}"></span>`
+      : icon(layer.type === "text" ? "type" : "grid");
     return `<div class="layer-row${selected ? " selected" : ""}">
       <button type="button" class="layer-select" data-select="${layer.id}" aria-pressed="${selected}">
         <span class="layer-icon">${thumbnail}</span>
-        <span class="layer-copy"><strong>${layer.name}</strong><small>${escapeHtml(layer.text ?? "色块")}</small></span>
+        <span class="layer-copy"><strong>${layer.name}</strong>${layer.type === "pixels" ? "" : `<small>${escapeHtml(layer.text ?? "色块")}</small>`}</span>
       </button>
       <button type="button" class="icon-button visibility" data-visible="${layer.id}" aria-label="${layer.visible ? "隐藏" : "显示"}${layer.name}" title="${layer.visible ? "隐藏" : "显示"}${layer.name}">${icon(layer.visible ? "eye" : "eye-off")}</button>
     </div>`;
@@ -205,7 +217,7 @@ function renderProperties() {
         ${numberField("高度", "h", layer.h, 1, 256)}
       </div>
     </section>
-    <section class="inspector-section"><h3>外观</h3>
+    ${layer.type !== "pixels" ? `<section class="inspector-section"><h3>外观</h3>
       ${isText ? `<label class="field font-field">字体<select name="font">${Object.entries(pixelFontFamilies).map(([key, label]) =>
         `<option value="${key}" ${layer.font === key ? "selected" : ""}>${label}</option>`).join("")}</select></label>` : ""}
       <div class="${isText ? "split-fields" : ""}">
@@ -213,7 +225,7 @@ function renderProperties() {
         ${isText ? `<label class="field">字高<select name="size">${pixelFontSizes[layer.font].map((size) =>
           `<option value="${size}" ${layer.size === size ? "selected" : ""}>${size} px</option>`).join("")}</select></label>` : ""}
       </div>
-    </section>
+    </section>` : ""}
     <div class="layer-actions">
       <button class="icon-button" type="button" data-move="-1" title="上移图层" aria-label="上移图层" ${index === 0 ? "disabled" : ""}>${icon("up")}</button>
       <button class="icon-button" type="button" data-move="1" title="下移图层" aria-label="下移图层" ${index === project.layers.length - 1 ? "disabled" : ""}>${icon("chevron")}</button>
@@ -352,9 +364,74 @@ function layerPosition(x, y) {
   return { x: clamp(x, -512, 512), y: clamp(y, -256, 256) };
 }
 
+function paintTo(point) {
+  const x = clamp(Math.floor(point.x), 0, project.width - 1);
+  const y = clamp(Math.floor(point.y), 0, project.height - 1);
+  const layer = stroke.layer;
+  let { x: column, y: row } = stroke.last ?? { x, y };
+  const dx = Math.abs(x - column);
+  const dy = -Math.abs(y - row);
+  const stepX = Math.sign(x - column);
+  const stepY = Math.sign(y - row);
+  let error = dx + dy;
+  let changed = false;
+
+  // 补齐指针采样点之间的整数像素。用图层局部坐标存储，移动图层时笔迹随之移动。
+  while (true) {
+    const localX = column - layer.x;
+    const localY = row - layer.y;
+    const key = `${localX},${localY}`;
+    if (localX >= 0 && localX < layer.w && localY >= 0 && localY < layer.h && layer.pixels[key] !== stroke.color) {
+      if (!stroke.recorded) {
+        remember();
+        stroke.recorded = true;
+      }
+      layer.pixels[key] = stroke.color;
+      changed = true;
+    }
+    if (column === x && row === y) break;
+    const doubledError = 2 * error;
+    if (doubledError >= dy) { error += dy; column += stepX; }
+    if (doubledError <= dx) { error += dx; row += stepY; }
+  }
+
+  stroke.last = { x, y };
+  if (changed) {
+    renderNativeFrame();
+    renderBoard();
+  }
+}
+
+byId("brush-toggle").addEventListener("click", (event) => {
+  brushEnabled = !brushEnabled;
+  event.currentTarget.setAttribute("aria-pressed", brushEnabled);
+  brushColor.hidden = !brushEnabled;
+  display.dataset.tool = brushEnabled ? "brush" : "select";
+  renderBoard();
+});
+
 display.addEventListener("pointerdown", (event) => {
   if (!event.isPrimary || event.button !== 0) return;
   const point = canvasPoint(event);
+  if (brushEnabled) {
+    let layer = selectedLayer();
+    const createLayer = layer?.type !== "pixels" || !layer.visible;
+    if (createLayer) {
+      remember();
+      layer = {
+        id: nextLayerId++, name: "像素图层", type: "pixels", x: 0, y: 0,
+        w: project.width, h: project.height, pixels: {}, visible: true,
+      };
+      project.layers.unshift(layer);
+      project.selected = layer.id;
+      renderLayers();
+      renderProperties();
+    }
+    stroke = { layer, pointer: event.pointerId, color: brushColor.value, recorded: createLayer, last: null };
+    display.setPointerCapture(event.pointerId);
+    paintTo(point);
+    return;
+  }
   const layer = project.layers.find(({ visible, x, y, w, h }) =>
     visible && point.x >= x && point.y >= y && point.x < x + w && point.y < y + h);
   project.selected = layer?.id ?? null;
@@ -368,6 +445,17 @@ display.addEventListener("pointerdown", (event) => {
 });
 
 display.addEventListener("pointermove", (event) => {
+  if (stroke?.pointer === event.pointerId) {
+    const point = canvasPoint(event);
+    // 离开画布时结束当前线段，重新进入时从新位置起笔。
+    if (point.x < 0 || point.x >= project.width || point.y < 0 || point.y >= project.height) {
+      if (stroke.last) paintTo(point);
+      stroke.last = null;
+    } else {
+      paintTo(point);
+    }
+    return;
+  }
   if (drag?.pointer !== event.pointerId) return;
   const layer = selectedLayer();
   const point = canvasPoint(event);
@@ -385,14 +473,15 @@ display.addEventListener("pointermove", (event) => {
   renderBoard();
 });
 
-function finishDrag(event) {
+function finishPointerAction(event) {
+  if (stroke?.pointer === event.pointerId) stroke = null;
   if (drag?.pointer !== event.pointerId) return;
   drag = null;
   renderBoard();
 }
 
 for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  display.addEventListener(eventName, finishDrag);
+  display.addEventListener(eventName, finishPointerAction);
 }
 
 const nudgeDirections = {
@@ -401,7 +490,7 @@ const nudgeDirections = {
 display.addEventListener("keydown", (event) => {
   const direction = nudgeDirections[event.key];
   const layer = selectedLayer();
-  if (!direction || !layer?.visible || drag || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!direction || !layer?.visible || drag || stroke || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   const [dx, dy] = direction;
   const { x, y } = layerPosition(layer.x + dx, layer.y + dy);
@@ -418,7 +507,7 @@ display.addEventListener("blur", renderBoard);
 byId("undo").addEventListener("click", () => restore(history, redoHistory));
 byId("redo").addEventListener("click", () => restore(redoHistory, history));
 document.addEventListener("keydown", (event) => {
-  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || drag) return;
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing || drag || stroke) return;
   if (document.querySelector("dialog[open]") || event.target.closest?.("input, select, textarea, [contenteditable]")) return;
   const key = event.key.toLowerCase();
   if (key === "z" && !event.shiftKey) {
