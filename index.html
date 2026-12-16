@@ -157,6 +157,11 @@
   <dialog id="template-dialog">
     <div class="dialog-heading"><h2>选择模板</h2><form method="dialog"><button class="icon-button" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button></form></div>
     <div class="dialog-body template-options" id="template-options"></div>
+    <div class="dialog-footer">
+      <p id="template-refresh-status" role="status"></p>
+      <button class="button" id="refresh-templates" type="button">刷新索引</button>
+      <input id="template-folder" type="file" webkitdirectory hidden>
+    </div>
   </dialog>
 
   <dialog id="preview-dialog" class="preview-dialog">
