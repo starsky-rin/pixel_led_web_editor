@@ -1,0 +1,59 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const scripts = ["fonts/bitmap.js", "project-file.js"].map((file) =>
+  fs.readFileSync(path.join(__dirname, "../src", file), "utf8"));
+const { parseProjectFile, serializeProjectFile } = vm.runInNewContext(
+  `${scripts.join("\n")}\n({ parseProjectFile, serializeProjectFile })`,
+);
+
+const project = {
+  title: "铁路方向幕",
+  width: 64,
+  height: 20,
+  selected: 8,
+  layers: [
+    { id: 8, name: "笔迹", type: "pixels", x: -2, y: 3, w: 8, h: 4, visible: true, pixels: { "0,0": "#00ff22", "10,3": "#ff00ff" } },
+    { id: 4, name: "目的地", type: "text", x: 23, y: 2, w: 40, h: 16, visible: true, color: "#ffb73e", text: "东京", font: "liora", size: 16 },
+    { id: 2, name: "底色", type: "block", x: 0, y: 0, w: 18, h: 20, visible: false, color: "#c83224" },
+  ],
+};
+
+test("保存并打开工程会恢复图层次序、属性和已裁切的笔迹", () => {
+  const json = serializeProjectFile(project);
+  assert.equal(JSON.parse(json).version, 1);
+  const restored = parseProjectFile(json);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored)), project);
+});
+
+test("可以打开没有图层的空白工程", () => {
+  const blank = { ...project, layers: [], selected: null };
+  const restored = parseProjectFile(serializeProjectFile(blank));
+  assert.deepEqual(JSON.parse(JSON.stringify(restored)), blank);
+});
+
+test("拒绝截断文件、其他 JSON 和不支持的版本", () => {
+  const file = JSON.parse(serializeProjectFile(project));
+  assert.throws(() => parseProjectFile('{"format":'), /JSON/);
+  assert.throws(() => parseProjectFile("{}"), /工程文件/);
+  assert.throws(() => parseProjectFile(JSON.stringify({ ...file, version: 2 })), /格式版本/);
+});
+
+test("拒绝无效尺寸、重复图层编号及超出支持范围的绘制数据", () => {
+  const [pixels, text, block] = project.layers;
+  for (const invalid of [
+    { ...project, width: 513 },
+    { ...project, layers: [pixels, { ...block, id: pixels.id }] },
+    { ...project, layers: [{ ...pixels, pixels: { "512,0": "#112233" } }] },
+    { ...project, layers: [{ ...pixels, pixels: { "0,0": '"><img>' } }] },
+    { ...project, layers: [{ ...text, size: 5 }] },
+    { ...project, layers: [{ ...text, font: "toString" }] },
+  ]) {
+    assert.throws(() => parseProjectFile(serializeProjectFile(invalid)), /无效/);
+  }
+});

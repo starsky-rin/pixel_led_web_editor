@@ -49,6 +49,11 @@ function template(kind, width = 64, height = 20) {
 let project = template("rail");
 const selectedLayer = () => project.layers.find((layer) => layer.id === project.selected);
 
+function allocateLayerId() {
+  while (project.layers.some((layer) => layer.id === nextLayerId)) nextLayerId += 1;
+  return nextLayerId++;
+}
+
 function remember() {
   history.push(structuredClone(project));
   redoHistory.length = 0;
@@ -182,15 +187,16 @@ function renderBoard() {
 function renderLayers() {
   layers.innerHTML = project.layers.map((layer) => {
     const selected = layer.id === project.selected;
+    const name = escapeHtml(layer.name);
     const thumbnail = layer.type === "block"
       ? `<span class="swatch" style="background:${layer.color}"></span>`
       : icon(layer.type === "text" ? "type" : "grid");
     return `<div class="layer-row${selected ? " selected" : ""}">
       <button type="button" class="layer-select" data-select="${layer.id}" aria-pressed="${selected}">
         <span class="layer-icon">${thumbnail}</span>
-        <span class="layer-copy"><strong>${layer.name}</strong>${layer.type === "pixels" ? "" : `<small>${escapeHtml(layer.text ?? "色块")}</small>`}</span>
+        <span class="layer-copy"><strong>${name}</strong>${layer.type === "pixels" ? "" : `<small>${escapeHtml(layer.text ?? "色块")}</small>`}</span>
       </button>
-      <button type="button" class="icon-button visibility" data-visible="${layer.id}" aria-label="${layer.visible ? "隐藏" : "显示"}${layer.name}" title="${layer.visible ? "隐藏" : "显示"}${layer.name}">${icon(layer.visible ? "eye" : "eye-off")}</button>
+      <button type="button" class="icon-button visibility" data-visible="${layer.id}" aria-label="${layer.visible ? "隐藏" : "显示"}${name}" title="${layer.visible ? "隐藏" : "显示"}${name}">${icon(layer.visible ? "eye" : "eye-off")}</button>
     </div>`;
   }).join("");
 }
@@ -339,7 +345,7 @@ byId("add-layer-menu").addEventListener("click", (event) => {
   if (!button) return;
   remember();
   const isText = button.dataset.add === "text";
-  const id = nextLayerId++;
+  const id = allocateLayerId();
   const layer = {
     id, name: isText ? "文字" : "色块", type: button.dataset.add, x: 0, y: 0,
     w: Math.min(20, project.width), h: Math.min(12, project.height),
@@ -419,7 +425,7 @@ display.addEventListener("pointerdown", (event) => {
     if (createLayer) {
       remember();
       layer = {
-        id: nextLayerId++, name: "像素图层", type: "pixels", x: 0, y: 0,
+        id: allocateLayerId(), name: "像素图层", type: "pixels", x: 0, y: 0,
         w: project.width, h: project.height, pixels: {}, visible: true,
       };
       project.layers.unshift(layer);
@@ -445,6 +451,10 @@ display.addEventListener("pointerdown", (event) => {
 });
 
 display.addEventListener("pointermove", (event) => {
+  if (!(event.buttons & 1)) {
+    finishPointerAction(event);
+    return;
+  }
   if (stroke?.pointer === event.pointerId) {
     const point = canvasPoint(event);
     // 离开画布时结束当前线段，重新进入时从新位置起笔。
@@ -474,15 +484,20 @@ display.addEventListener("pointermove", (event) => {
 });
 
 function finishPointerAction(event) {
-  if (stroke?.pointer === event.pointerId) stroke = null;
+  // 部分浏览器会在按住主键时先释放捕获，画布内仍能收到接下来的移动事件。
+  if (event.type === "lostpointercapture" && (event.buttons & 1)) return;
+  if (stroke?.pointer === event.pointerId) {
+    if (event.type === "pointerup" && event.target === display && stroke.last) paintTo(canvasPoint(event));
+    stroke = null;
+  }
   if (drag?.pointer !== event.pointerId) return;
   drag = null;
   renderBoard();
 }
 
-for (const eventName of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  display.addEventListener(eventName, finishPointerAction);
-}
+window.addEventListener("pointerup", finishPointerAction);
+window.addEventListener("pointercancel", finishPointerAction);
+display.addEventListener("lostpointercapture", finishPointerAction);
 
 const nudgeDirections = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
@@ -619,22 +634,75 @@ function renderPreview() {
   drawView(preview, targetFrame, cssWidth, cssHeight, view);
 }
 
-byId("export-png").addEventListener("click", () => {
+function projectFilename(extension) {
   const { title, width, height } = project;
-  const filename = `${title}-${width}x${height}.png`;
+  const name = Array.from(title.trim()).slice(0, 80).join("").replace(/[<>:"/\\|?*]|[\u0000-\u001f]/g, "_");
+  return `${name}-${width}x${height}.${extension}`;
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  // 给浏览器留出读取 Blob 的时间，再释放临时地址。
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const projectFileMenu = byId("project-file-menu");
+const openProjectButton = byId("open-project");
+const projectFileInput = byId("project-file-input");
+
+function closeProjectFileMenu() {
+  projectFileMenu.open = false;
+  projectFileMenu.querySelector("summary").focus();
+}
+
+byId("save-project").addEventListener("click", () => {
+  const blob = new Blob([serializeProjectFile(project)], { type: "application/json" });
+  downloadBlob(blob, projectFilename("json"));
+  closeProjectFileMenu();
+});
+
+openProjectButton.addEventListener("click", () => {
+  closeProjectFileMenu();
+  projectFileInput.click();
+});
+
+projectFileInput.addEventListener("change", async () => {
+  const file = projectFileInput.files[0];
+  projectFileInput.value = "";
+  if (!file || openProjectButton.disabled) return;
+
+  openProjectButton.disabled = true;
+  let loadedProject;
+  try {
+    loadedProject = parseProjectFile(await file.text());
+  } catch (error) {
+    window.alert(error.message);
+    return;
+  } finally {
+    openProjectButton.disabled = false;
+  }
+
+  // 校验全部通过后才替换工程，原来的工程可通过一次撤销恢复。
+  remember();
+  project = loadedProject;
+  drag = stroke = editingField = null;
+  zoom = 1;
+  render();
+});
+
+byId("export-png").addEventListener("click", () => {
+  const filename = projectFilename("png");
   // 工程像素帧包含已合成的可见图层。编辑辅助线和目标屏适配绘制在其他画布上。
   nativeFrame.toBlob((blob) => {
     if (!blob) {
       window.alert("无法生成 PNG，请重试。");
       return;
     }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    // 给浏览器留出读取 Blob 的时间，再释放临时地址。
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(blob, filename);
   }, "image/png");
 });
 

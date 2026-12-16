@@ -20,6 +20,7 @@
   <script src="./src/fonts/liora/12.js" defer></script>
   <script src="./src/fonts/denki/12.js" defer></script>
   <script src="./src/fonts/bitmap.js" defer></script>
+  <script src="./src/project-file.js" defer></script>
   <script src="./src/editor.js" defer></script>
 </head>
 <body>
@@ -47,10 +48,20 @@
       <span class="brand-icon" aria-hidden="true"></span>
       <span>点阵编辑器</span>
     </div>
-    <span class="version">v0.2 开发中</span>
-    <button class="button primary" id="open-preview" type="button">
-      <svg class="icon"><use href="#i-expand"/></svg> 目标屏预览
-    </button>
+    <span class="version">v0.2</span>
+    <div class="masthead-actions">
+      <details class="menu" id="project-file-menu">
+        <summary class="button">工程 <svg class="icon"><use href="#i-chevron"/></svg></summary>
+        <div class="menu-content">
+          <button id="open-project" type="button">打开工程</button>
+          <button id="save-project" type="button">保存工程</button>
+        </div>
+      </details>
+      <input id="project-file-input" type="file" accept=".json,application/json" hidden>
+      <button class="button primary" id="open-preview" type="button">
+        <svg class="icon"><use href="#i-expand"/></svg> 目标屏预览
+      </button>
+    </div>
   </header>
 
   <header class="project-header">

@@ -48,10 +48,12 @@ h3 { font-size: 12px; font-weight: 700; }
   background: radial-gradient(circle, #ffbd4d 1.45px, transparent 1.9px) 0 0 / 6px 6px;
 }
 .version { font: 11px ui-monospace, monospace; color: #666b6c; border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; }
-.masthead > button { margin-left: auto; }
+.masthead-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.masthead-actions summary .icon { width: 13px; height: 13px; }
 .project-header { justify-content: space-between; gap: 12px; min-height: 58px; padding-block: 8px; }
 .project-title, .project-tools, .history-tools { display: flex; align-items: center; gap: 12px; }
-.project-title h1 { font-size: 25px; letter-spacing: -.045em; line-height: 1.25; }
+.project-title { min-width: 0; }
+.project-title h1 { font-size: 25px; letter-spacing: -.045em; line-height: 1.25; overflow-wrap: anywhere; }
 .size-badge { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; white-space: nowrap; font: 11px ui-monospace, monospace; padding: 4px 7px; background: #f5f5f2; border: 1px solid var(--border); border-radius: 5px; color: #535958; }
 .size-badge:hover { background: #edede8; }
 .size-badge .icon { width: 13px; height: 13px; }
@@ -123,6 +125,7 @@ h3 { font-size: 12px; font-weight: 700; }
 .template-card { display: flex; width: 100%; min-height: 49px; align-items: center; gap: 9px; border: 1px solid var(--border); border-radius: 7px; padding: 6px 8px; background: #fafaf8; text-align: left; font-size: 11px; }
 .template-card:hover { background: #f1f1ed; }
 .template-card .icon { margin-left: auto; width: 13px; height: 13px; }
+#template-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .template-thumbnail { display: flex; align-items: center; gap: 3px; width: 44px; height: 24px; padding: 4px; background: #211f1c; border-radius: 4px; }
 .template-thumbnail i { width: 10px; height: 12px; border-radius: 1px; background: #d8442c; }
 .template-thumbnail b { width: 19px; height: 11px; background: radial-gradient(circle, #ecac47 1px, transparent 1.2px) 0 0 / 4px 4px; }
@@ -219,6 +222,12 @@ dialog::backdrop { background: #171b1db0; }
 }
 @media (max-width: 440px) {
   .project-header, .masthead { padding-inline: 12px; }
+  .masthead, .masthead-actions { gap: 6px; }
+  .masthead .brand { font-size: 14px; gap: 5px; }
+  .masthead .brand-icon { width: 28px; height: 28px; }
+  .masthead .brand-icon::after { inset: 5px; }
+  .masthead-actions .button { padding-inline: 7px; }
+  #open-preview .icon { display: none; }
   .project-title, .project-tools { gap: 6px; }
   .project-title h1 { font-size: 19px; }
   .history-tools .icon-button { width: 23px; }
