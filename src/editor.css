@@ -265,7 +265,12 @@ dialog::backdrop { background: #171b1db0; }
   .studio { grid-column: 1 / -1; grid-row: 1; min-height: 350px; }
   .inspector { border-left: 0; }
 }
+#gif-progress { width: 100%; }
+
 @media (max-width: 540px) {
+  .project-header { flex-wrap: wrap; }
+  .project-title { flex-basis: 100%; }
+  .project-tools { margin-left: auto; }
   .masthead { height: auto; flex-wrap: wrap; padding-block: 8px; }
   .masthead-actions { flex-basis: 100%; justify-content: flex-end; }
 }

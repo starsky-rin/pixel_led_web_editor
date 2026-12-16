@@ -72,16 +72,19 @@ function setFrameSize(canvas, width, height) {
 }
 
 function renderNativeFrame() {
-  const { width, height } = project;
-  const context = setFrameSize(nativeFrame, width, height);
+  const visibleLayers = project.layers.filter((layer) => isLayerOnFrame(layer));
+  renderedLayers = frameLayerKey(visibleLayers);
+  drawProjectFrame(nativeFrame, project, visibleLayers, playhead);
+}
+
+function drawProjectFrame(canvas, { width, height }, visibleLayers, time) {
+  const context = setFrameSize(canvas, width, height);
   context.fillStyle = "#000";
   context.fillRect(0, 0, width, height);
   // 列表第一项在最上方，因此先画列表底部的图层。
-  const visibleLayers = project.layers.filter(isLayerOnFrame);
-  renderedLayers = frameLayerKey(visibleLayers);
   for (const layer of visibleLayers.toReversed()) {
     if (layer.type === "text") {
-      drawPixelText(context, layer, scrollStepsAtPlayhead(layer));
+      drawPixelText(context, layer, scrollStepsAt(layer, time));
     } else if (layer.type === "pixels") {
       for (const [position, color] of Object.entries(layer.pixels)) {
         const [x, y] = position.split(",").map(Number);
@@ -902,8 +905,7 @@ function renderPreview() {
   drawView(preview, targetFrame, cssWidth, cssHeight, view);
 }
 
-function projectFilename(extension) {
-  const { title, width, height } = project;
+function projectFilename(extension, { title, width, height } = project) {
   const name = Array.from(title.trim()).slice(0, 80).join("").replace(/[<>:"/\\|?*]|[\u0000-\u001f]/g, "_");
   return `${name}-${width}x${height}.${extension}`;
 }
@@ -968,6 +970,74 @@ byId("export-png").addEventListener("click", () => {
   }, "image/png");
 });
 
+function gifFrameTimes(snapshot, duration) {
+  const times = new Set([0, duration]);
+  for (const layer of snapshot.layers) {
+    if (!layer.visible) continue;
+    // 20 ms 是常见浏览器能可靠播放的最短 GIF 帧延时。时段对齐到下一个 20 ms 边界。
+    const start = Math.ceil((layer.timing?.start ?? 0) / 20) * 20;
+    const end = Math.ceil((layer.timing?.end ?? duration) / 20) * 20;
+    times.add(start);
+    times.add(end);
+    if (layer.scroll && layer.text.trim()) {
+      for (let time = start + 40; time < end; time += 40) times.add(time);
+    }
+  }
+  return [...times].sort((a, b) => a - b);
+}
+
+const exportGifButton = byId("export-gif");
+const gifDialog = byId("gif-dialog");
+const gifProgress = byId("gif-progress");
+
+exportGifButton.addEventListener("click", async () => {
+  if (exportGifButton.disabled) return;
+  const snapshot = structuredClone(project);
+  const duration = Math.ceil((snapshot.duration ?? defaultLoopDuration) / 20) * 20;
+  const times = gifFrameTimes(snapshot, duration);
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const encoder = new LoopGifEncoder(snapshot.width, snapshot.height);
+  let previousKey;
+  let previousTime;
+  let lastYield = performance.now();
+
+  exportGifButton.disabled = true;
+  gifProgress.value = 0;
+  gifDialog.showModal();
+  try {
+    for (const time of times) {
+      if (!gifDialog.open) return;
+      const visibleLayers = snapshot.layers.filter((layer) => isLayerOnFrame(layer, time));
+      const key = frameLayerKey(visibleLayers, time);
+      if (time === duration || key !== previousKey) {
+        if (previousTime !== undefined) {
+          const rgba = context.getImageData(0, 0, snapshot.width, snapshot.height).data;
+          encoder.addFrame(rgba, (time - previousTime) / 10);
+        }
+        if (time === duration) break;
+        drawProjectFrame(canvas, snapshot, visibleLayers, time);
+        previousKey = key;
+        previousTime = time;
+      }
+      if (performance.now() - lastYield >= 16) {
+        gifProgress.value = time / duration;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        lastYield = performance.now();
+      }
+    }
+    downloadBlob(encoder.finish(), projectFilename("gif", snapshot));
+  } catch (error) {
+    console.error(error);
+    gifDialog.close();
+    window.alert("GIF 导出失败，请重试。");
+  } finally {
+    if (gifDialog.open) gifDialog.close();
+    exportGifButton.disabled = false;
+    exportGifButton.focus();
+  }
+});
+
 byId("open-preview").addEventListener("click", () => {
   previewDialog.showModal();
   renderPreview();
@@ -990,9 +1060,9 @@ function loopDuration() {
   return project.duration ?? defaultLoopDuration;
 }
 
-function isLayerOnFrame(layer) {
+function isLayerOnFrame(layer, time = playhead) {
   return layer.visible && (!layer.timing ||
-    (playhead >= layer.timing.start && playhead < layer.timing.end));
+    (time >= layer.timing.start && time < layer.timing.end));
 }
 
 function updatePlaybackControls() {
@@ -1010,22 +1080,22 @@ function updatePlaybackControls() {
   }
 }
 
-function scrollStepsAtPlayhead(layer) {
+function scrollStepsAt(layer, time = playhead) {
   if (!layer.scroll) return 0;
   // 每次进入显示时段时从窗口边缘起滚。定位和播放使用同一整数像素位置。
-  const elapsed = playhead - (layer.timing?.start ?? 0);
+  const elapsed = time - (layer.timing?.start ?? 0);
   return Math.floor(elapsed * layer.scroll.speed / 1000);
 }
 
-function frameLayerKey(visibleLayers) {
-  return visibleLayers.map((layer) => layer.id + ":" + scrollStepsAtPlayhead(layer)).join(",");
+function frameLayerKey(visibleLayers, time = playhead) {
+  return visibleLayers.map((layer) => layer.id + ":" + scrollStepsAt(layer, time)).join(",");
 }
 
 function showFrameAt(time) {
   playhead = time;
   updatePlaybackControls();
   // 显隐和滚动像素位置都没变化时沿用上一帧。
-  if (frameLayerKey(project.layers.filter(isLayerOnFrame)) === renderedLayers) return;
+  if (frameLayerKey(project.layers.filter((layer) => isLayerOnFrame(layer))) === renderedLayers) return;
   renderNativeFrame();
   renderBoard();
   renderPreview();

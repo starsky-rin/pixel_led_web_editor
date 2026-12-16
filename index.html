@@ -22,6 +22,7 @@
   <script src="./src/fonts/bitmap.js" defer></script>
   <script src="./src/project-file.js" defer></script>
   <script src="./templates/catalog.js" defer></script>
+  <script src="./src/gif-encoder.js" defer></script>
   <script src="./src/editor.js" defer></script>
 </head>
 <body>
@@ -50,7 +51,7 @@
       <span class="brand-icon" aria-hidden="true"></span>
       <span>点阵编辑器</span>
     </div>
-    <span class="version">v0.3</span>
+    <span class="version">v0.4</span>
     <div class="masthead-actions">
       <button class="button" id="open-project" type="button">打开工程</button>
       <button class="button" id="save-project" type="button">保存工程</button>
@@ -74,6 +75,7 @@
         <button class="icon-button" id="redo" type="button" title="重做" aria-label="重做" disabled><svg class="icon"><use href="#i-redo"/></svg></button>
       </div>
       <button class="button" id="export-png" type="button">导出 PNG</button>
+      <button class="button" id="export-gif" type="button" aria-haspopup="dialog">导出 GIF</button>
     </div>
   </header>
 
@@ -148,6 +150,14 @@
       <form id="properties" autocomplete="off"></form>
     </aside>
   </main>
+
+  <dialog id="gif-dialog" aria-labelledby="gif-heading">
+    <div class="dialog-heading"><h2 id="gif-heading">正在导出 GIF</h2></div>
+    <div class="dialog-body">
+      <progress id="gif-progress" max="1" value="0" aria-label="GIF 导出进度"></progress>
+      <form method="dialog"><button class="button" type="submit">取消</button></form>
+    </div>
+  </dialog>
 
   <dialog id="settings-dialog">
     <form method="dialog" id="settings-form">
